@@ -25,6 +25,9 @@ type PageEditor = {
     };
   };
   readonly bridge: { status(): { readonly kind: string } };
+  readonly recorder: {
+    status(): { readonly state: string; readonly monitor: boolean };
+  };
   stop(): Promise<void>;
 };
 
@@ -150,6 +153,33 @@ describe("agent/page (D-49)", { timeout: TEST_TIMEOUT_MS }, () => {
     expect(commands).toContain("editor.capture");
     expect(commands).toContain("editor.reload");
     await vi.waitFor(() => expect(editor.bridge.status().kind).toBe("lost"));
+  });
+
+  it("a debug build records from launch: a log runs with no Record press", async () => {
+    // Bug (F258): a debug build's recorder waited for a Record press, so a launch crash left no log.
+    vi.useFakeTimers();
+    vi.stubGlobal("__MOKU_GAME_DEV__", false);
+    vi.stubGlobal("__MOKU_GAME_AGENT__", true);
+    const agent = await loadAgent();
+    await agent({ app: game.app, name: "tiny", modules: [] });
+
+    // The log starts at once when the engine's header is in, else at the latest on the tenth
+    // recorder tick (a native shell holds the header back); this fixture's monitor sends none.
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect(editorOnPage().recorder.status()).toMatchObject({
+      state: "recording",
+      monitor: true,
+      startedBy: { by: "auto" }
+    });
+  });
+
+  it("the dev page does not record until someone asks", async () => {
+    vi.useFakeTimers();
+    const agent = await loadAgent();
+    await agent({ app: game.app, name: "tiny", modules: [] });
+    await vi.advanceTimersByTimeAsync(11_000);
+
+    expect(editorOnPage().recorder.status().state).not.toBe("recording");
   });
 
   it("with both flags false it starts nothing and sets no globalThis.editor", async () => {

@@ -90,7 +90,8 @@ describe("startWith with the off flag", () => {
     expectNoDial(deps);
     expect(deps.state.mode).toBe("off");
     expect(deps.state.candidates).toEqual([]);
-    expect(deps.state.remembered.last).toBe(LAN);
+    // The stored pairing stays as it was: an off build writes nothing.
+    expect(deps.linkStorage.items.get(PAIRING_STORE_KEY)).toBe(JSON.stringify(remembered));
   });
 
   it("installs no listener (bug: taps and heartbeats keep waking a link that is not there)", () => {
