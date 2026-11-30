@@ -106,12 +106,16 @@ At start the bridge reads `localStorage["moku-editor:link"]` and decides (first 
 | # | Condition | Mode | Address |
 |---|---|---|---|
 | 1 | `__MOKU_GAME_EDITOR__ === "off"` (a store-signed test build) | off | none |
-| 2 | `__MOKU_GAME_EDITOR__` is any other non-empty string (a debug build, `--editor host:port`) | device | remembered last ?? `device` ?? the build's address |
+| 2 | `__MOKU_GAME_EDITOR__` is any other non-empty string (a debug build, `--editor host:port`) | device | remembered last, only when it was chosen under this build's address ?? `device` ?? the build's address |
 | 3 | config `device` is set | device | remembered last ?? `device` |
 | 4 | a page URL that is not http(s) (`tauri://localhost` on iOS, `file:`), the native WebView's own host (`http://tauri.localhost` on Android), or no page URL with a `hello` that is not an absolute http(s) URL | device | remembered last ?? `127.0.0.1:47600` |
 | 5 | otherwise (a page the dev server served; also a page without a URL whose `hello` names its server: a headless agent in Bun) | page | none |
 
-The remembered address wins: the person chose it on the device after the build was made. An address
+The remembered address wins: the person chose it on the device after the build was made. With
+`last` the store keeps `build`, the baked address it was set under. A debug build whose baked
+address differs, or a `last` stored before `build` existed, drops that `last`, so a new build dials
+its own address first (F256: iOS keeps app data across a reinstall, and an old `127.0.0.1:47600`
+beat a new LAN address). An address
 `parseAddress` refuses is skipped; a build address it refuses is warned about once
 (`bridge:bad-address`), because the engine's `--editor` rule (`[\w.-]+` hosts) is wider than ours.
 `connect(address)` and `overlay:connect` always switch to device mode, also on a dev page, except
