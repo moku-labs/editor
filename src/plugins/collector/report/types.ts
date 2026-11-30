@@ -99,6 +99,8 @@ export type ParsedLog = {
    * `warm` (spec 27 P2.3.8).
    */
   readonly frameEvents: readonly PerfEventLine[];
+  /** The first-launch trace's `bundle` and `upload` events in file order (engine F260). */
+  readonly assets: readonly PerfEventLine[];
   readonly thermal: readonly PerfThermalLine[];
   readonly gfx: readonly PerfCollectorLine[];
   /** Σ gap.lines: lines the device lost before sending. */
@@ -209,6 +211,90 @@ export type SystemSummary = {
 };
 
 /**
+ * One boot phase of a launch: the label after `boot:` and its ms after the launch's `boot:page`.
+ *
+ * @example
+ * ```ts
+ * const phase: BootPhase = { phase: "first-scene-frame", ms: 1610 };
+ * ```
+ */
+export type BootPhase = { readonly phase: string; readonly ms: number };
+
+/**
+ * One fetched file of a bundle load (`bundle {action:"file"}`); `null` where the engine measured
+ * nothing.
+ *
+ * @example
+ * ```ts
+ * const file: BootFile = { key: "ui.panel", bundle: "ui", kind: "image", bytes: 48213, fetchMs: 31.5, decodeMs: 9.25, source: "network", boot: true };
+ * ```
+ */
+export type BootFile = {
+  readonly key: string;
+  readonly bundle: string | null;
+  readonly kind: string;
+  readonly bytes: number | null;
+  readonly fetchMs: number;
+  readonly decodeMs: number | null;
+  readonly source: string | null;
+  readonly boot: boolean;
+};
+
+/**
+ * One texture upload (`upload {key, mb, ms, width, height, format, frame, boot}`).
+ *
+ * @example
+ * ```ts
+ * const upload: BootUpload = { key: "garden.bg", mb: 16, ms: 48, width: 2048, height: 2048, format: "astc-4x4-unorm", boot: true };
+ * ```
+ */
+export type BootUpload = {
+  readonly key: string;
+  readonly mb: number;
+  readonly ms: number;
+  readonly width: number | null;
+  readonly height: number | null;
+  readonly format: string | null;
+  readonly boot: boolean;
+};
+
+/**
+ * The first-launch trace of a log (engine F260): the boot phases per launch (a launch starts at
+ * each `boot:page`), the fetched files, the bundle loads and the texture uploads, each with its
+ * totals and the slowest first (at most BOOT_SLOWEST).
+ *
+ * @example
+ * ```ts
+ * summarize(parsePerfLog(text)).boot.launches[0]?.phases; // [{ phase: "page", ms: 0 }, { phase: "engine-start", ms: 180 }, …]
+ * ```
+ */
+export type BootSummary = {
+  readonly launches: readonly { readonly phases: readonly BootPhase[] }[];
+  readonly files: {
+    readonly count: number;
+    readonly atBoot: number;
+    readonly cached: number;
+    readonly bytes: number;
+    readonly fetchMs: number;
+    readonly slowest: readonly BootFile[];
+  };
+  readonly loads: readonly {
+    readonly bundle: string;
+    readonly files: number | null;
+    readonly bytes: number | null;
+    readonly ms: number;
+  }[];
+  readonly uploads: {
+    readonly count: number;
+    readonly atBoot: number;
+    readonly mb: number;
+    readonly ms: number;
+    readonly lost: number;
+    readonly slowest: readonly BootUpload[];
+  };
+};
+
+/**
  * The whole summary of one log.
  *
  * @example
@@ -237,6 +323,8 @@ export type LogSummary = {
     readonly auto: boolean;
   }[];
   /** Every rate switch of the log, in order: `at` seconds from the first sample, from the `rate` event's detail. */
+  /** The first-launch trace (engine F260); empty lists and zero totals without it. */
+  readonly boot: BootSummary;
   readonly rateSwitches: readonly {
     readonly at: number;
     readonly from: number;

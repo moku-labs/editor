@@ -849,7 +849,7 @@ bunx moku-editor perf summary .moku/perf/perf-20261014-1532-sm-a266b.jsonl
 bunx moku-editor perf compare before.jsonl after.jsonl
 ```
 
-`perf summary` prints one row per screen and rate (the same screen at 120 and at 60 fps is two rows):
+`perf summary` prints one row per screen and rate (the same screen at 120 and at 60 fps is two rows). A log of an engine with the first-launch trace (engine F260) adds the boot block: per launch the time of each phase after the page started (`boot:page`, `engine-start`, `assets-ready`, `first-scene-frame`, `first-input`), the fetched files (totals, then the five slowest, fetch + decode ms), each bundle load, and the texture uploads (totals, the five slowest, and the ones the engine's ring lost):
 
 ```
 SM-A266B · webgpu · engine 0.14.12+9c41e0 · build debug-20261014T160000Z · 12 min 4 s
@@ -861,6 +861,13 @@ Rate: 08:02 120 → 60 (missed, auto) · 10:40 60 → 120 (headroom, auto)
 Screen events: garden/boss @120: pool trims 2 (−83.0 MB) · warm-ups 1 (12 draws) · overlays shopDimLayer open ×2, kept ×1
 Heat of SM-A266B: battery 31.2 → 38.0 °C (max 38.4), thermal status 0 → 1 (max 1), SKIN 33.1 → 38.4
 Marks: 01:04 boss enters · 02:30 Glow off · 02:41 garden/boss (auto)
+Boot 1: page 0 · engine-start 180 ms · assets-ready 1 240 ms · first-scene-frame 1 610 ms · first-input 2 050 ms
+Files: 42 (31 at boot, 12 from cache) · 18.4 MB · fetch 3 200 ms
+  garden.bg 310 + 5 ms · 4.0 MB · network
+  ui.panel 31 + 9 ms · 0.0 MB · cache
+Loads: boot 1 100 ms (31 files, 12.1 MB) · ui 410 ms (11 files, 6.3 MB)
+Uploads: 57 (40 at boot) · 96.0 MB · 820 ms · 8 lost
+  garden.bg 48 ms · 16.0 MB · 2048×2048 astc-4x4-unorm
 1 840 lines · 3 skipped (2 of a newer log version, 1 not JSON) · 12 lost on the device
 ```
 
