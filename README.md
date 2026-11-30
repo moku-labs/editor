@@ -643,14 +643,19 @@ Connect panel:
   phone by wire needs no code), and the phone becomes the source. A ready phone with no debug game
   after 20 s reads "No debug game answered on SM-A266B. Start the debug build on the phone; a
   release build has no agent." Without adb: "adb not found: install Android platform-tools to
-  connect by wire. On the network works without it." The panel shows the fixed line "iPhone and
-  iPad: not available yet. There is no iOS debug build to link."
+  connect by wire. On the network works without it." The panel shows the fixed line that an iPhone
+  or iPad links On the network, not by wire.
 - **On the network** (the same Wi-Fi). Listen on the network adds the LAN listener and shows the
   address the phone dials, `192.168.1.5:47600`: build the game with `--editor 192.168.1.5:47600`,
   or pick the address on the overlay's Link tab. A phone that dials asks to link ("SM-A266B at
   192.168.1.23"): type the four-digit code on its screen and press Link, or Refuse. Nothing is
   scanned: the phone dials the computer. Android needs a debug build from `@moku-labs/native`
   0.3.9 or newer; a game in a phone browser cannot link.
+- **An iPhone** links On the network only. Build it with `bunx moku-game native build ios --debug
+  --editor 192.168.1.5:47600`, start it, type the address on the overlay's Link tab, then type the
+  four-digit code here as for any phone; Mission control shows its frames live. The iOS build does
+  not dial its baked address by itself yet (tracked in the engine as F256), so the address is typed
+  on the phone. First linked on 2026-11-30 (iPhone 13 Pro Max, iOS 27.2.1).
 - **Linked devices**: the phones linked in this run, each with Use. Stop device mode unlinks every
   phone, and the page returns to the local preview.
 
@@ -746,6 +751,7 @@ bunx moku-game build --debug                                  # every command (e
 bunx moku-game build --debug --editor 192.168.1.5:47600       # the computer's LAN address, for On the network
 bunx moku-game build --debug=read                             # the rare read-only page: read and cosmetic commands
 bunx moku-game native build android --debug                   # the debug app <appId>.debug, beside the store app
+bunx moku-game native build ios --debug --editor 192.168.1.5:47600  # an iPhone, On the network (type the address on the overlay's Link tab)
 ```
 
 The engine builds the release page plus the editor's page agent (`@moku-labs/editor/agent/page`, resolved from the game) and the game's `.dev` modules. The agent starts after the game, behind the inline guard `__MOKU_GAME_DEV__ || __MOKU_GAME_AGENT__`, with the default plugins and bridge and capture.
@@ -883,7 +889,7 @@ Compare A before.jsonl → B after.jsonl
 | `adb` on the computer | No `adb reverse`, so a USB phone cannot reach the computer, no adb heat and system frames, and no wired telemetry or CDP heap. Connect's By wire tab reads "adb not found". A LAN phone pairs and logs as usual. |
 | WebView debugging in the build (a native debug build has it on Android) | No CDP: the phone's JS heap reads not available; GPU, CPU and memory per process still read over adb. |
 | A phone by wire | On the network there is no wired telemetry: the Memory card reads "Not available: connect by wire to read the heap", and device load is not shown. |
-| An iPhone or iPad | No iOS debug build yet: nothing to link, by wire or on the network. |
+| An iPhone or iPad | No wire: it links On the network only, with the address typed on the overlay's Link tab (the iOS build does not dial its baked address yet, engine F256). No GPU timer and no JS heap. |
 | Engine 0.15.1 | On 0.15.0 the pass owners, filters and draws, the `shader` and `problem` events, the object counts, the render targets and the app id are not measured, and a `--debug` build runs read and cosmetic commands only. |
 
 ## Production builds
@@ -1374,7 +1380,7 @@ cd <demos>/merge-game && bun install && bun run test:editor --e2e --editor <edit
 - **TypeScript** in strict mode, with `exactOptionalPropertyTypes` and `noUncheckedIndexedAccess`.
 - **[`@moku-labs/game`](https://github.com/moku-labs/game) `>= 0.15.0`** — the peer the editor inspects and controls; its project index tells the editor where code lives, and its `cli` writes the engine page of a moku-game folder and watches its keys. The phone tools (perf, recorder, the overlay's frame graph, debug builds) need the engine release that ships the build flags (`__MOKU_GAME_AGENT__` and friends), the renderer monitor and the `debug` plugin (0.15.0, the peer floor). The tools page's pass owners, filters and draws, the `shader` and `problem` events, the sample's object counts and render targets, the app id and control on `--debug` builds need 0.15.1 or later (the editor is developed and tested against 0.15.90); on 0.15.0 those blocks are absent and their cells read not measured, and a `--debug` build runs read and cosmetic commands only.
 - **Android:** `adb` on the `PATH` to connect a phone by wire (Connect device in Render, or `moku-editor perf` over USB) and for the wired telemetry; optional: On the network works without it. CDP reads the JS heap of a debug build with WebView debugging on (a native debug build from `@moku-labs/native` 0.3.9 has it).
-- **iPhone and iPad:** not available yet: there is no iOS debug build to link.
+- **iPhone and iPad:** an iOS debug build (`moku-game native build ios --debug --editor <ip>:47600`) links On the network; no wire. Type the address on the overlay's Link tab: the build does not dial it by itself yet (engine F256).
 - **`typescript` `>= 5.5`** — a required peer: the project index parses the game sources with it.
 - Built on **[`@moku-labs/core`](https://github.com/moku-labs/core)** and **[`@moku-labs/common`](https://github.com/moku-labs/common)** (`log`, `env`, the branded CLI); views use **Preact**, Flow layout uses **elkjs**.
 

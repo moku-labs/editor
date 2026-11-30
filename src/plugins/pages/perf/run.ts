@@ -87,7 +87,7 @@ async function listenOrStop(
   try {
     return await editor.hub.listenDevices({
       confirm: pairPrompt(ui, deps.ask),
-      routes: { "/": noGamePage() }
+      routes: { "/": () => noGamePage(editor.hub.devices()) }
     });
   } catch (error) {
     ui.error(messageOf(error));
