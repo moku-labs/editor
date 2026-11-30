@@ -203,17 +203,17 @@ could. `report-boundary.test.ts` holds that line.
 
 | Export | What it does |
 |---|---|
-| `parsePerfLog(text)` | One pass over a `.jsonl` file. Skipped and counted: `notJson` (a log cut mid-write), `noVersion` (the game's old log), `otherVersion` (a newer schema), `unknownKind`, `badShape` (a known kind failing its minimal check, e.g. a `frameHist` without 81 slots). `overlay`, `pool-trim` and `warm` event lines go to `frameEvents`, `rate` lines to `rates`; `devtools`, `command`, … are read and not kept. The editor kinds are read, never skipped: `gap` sums into `lost`, `telemetry` is counted in `telemetry` and kept out of every table (no report section in v1; the footer says "{n} telemetry lines (wired device)"). Unknown fields stay. |
+| `parsePerfLog(text)` | One pass over a `.jsonl` file. Skipped and counted: `notJson` (a log cut mid-write), `noVersion` (the game's old log), `otherVersion` (a newer schema), `unknownKind`, `badShape` (a known kind failing its minimal check, e.g. a `frameHist` without 81 slots). `overlay`, `pool-trim` and `warm` event lines go to `frameEvents`, `rate` lines to `rates`, `bundle` and `upload` lines (the first-launch trace, engine F260) to `assets`; `devtools`, `command`, … are read and not kept. The editor kinds are read, never skipped: `gap` sums into `lost`, `telemetry` is counted in `telemetry` and kept out of every table (no report section in v1; the footer says "{n} telemetry lines (wired device)"). Unknown fields stay. |
 | `isPerfLog(log)` | At least one header or sample. |
 | `bucketUpper(index)`, `histPercentile(hist, share)` | The 81-bucket `frameHist`: upper edges (index 80 is 200 ms and over); nearest-rank percentiles of the merged histogram, `over` for the last bucket. |
 | `gfxPercentile(hist, share)` | The game's percentile of adb gfxinfo's millisecond histogram. |
-| `summarize(log)` | One row per screen **and rate** (the same screen at 120 and at 60 fps is two rows; a sample counts at the rate in effect at its `t`, a spike at its own frame's `rateMs`): frames, p50/p90/p99, GPU ms weighted by timed frames, spikes by primary cause and per minute, passes, texture and heap memory, **pool trims** (count and MB freed), **warm-ups** (count and draws), **the game's overlay changes** by `label` + `what`. Frame events count on the screen of the sample whose second holds them. Also heat per device, system frames per mark segment, marks and every rate switch. Linear in the lines (200 000 samples in well under 1 s). |
+| `summarize(log)` | One row per screen **and rate** (the same screen at 120 and at 60 fps is two rows; a sample counts at the rate in effect at its `t`, a spike at its own frame's `rateMs`): frames, p50/p90/p99, GPU ms weighted by timed frames, spikes by primary cause and per minute, passes, texture and heap memory, **pool trims** (count and MB freed), **warm-ups** (count and draws), **the game's overlay changes** by `label` + `what`. Frame events count on the screen of the sample whose second holds them. Also heat per device, system frames per mark segment, marks, every rate switch and `boot` (`report/boot.ts`, engine F260): the `boot:*` phases per launch in ms after its `boot:page`, the fetched files (`bundle {action:"file"}`: counts, bytes, fetch ms, the five slowest by fetch + decode), the bundle loads with their totals, and the per-texture uploads (counts, MB, ms, the `{lost}` count, the five slowest). Linear in the lines (200 000 samples in well under 1 s). |
 | `compare(a, b)`, `COMPARE_THRESHOLD` | A/B by screen and rate: p90, p99, spikes per minute, GPU ms; ▲ at +10 % or more (worse), ▼ at −10 % or less; a screen at a rate on one side only has null values and no arrow. |
-| `table(head, rows, names)`, `summaryText(summary)`, `compareText(comparison, names)` | The text tables `perf summary` and `perf compare` print (`≥200` and `—` cells, the `Rate:` line, the `Screen events:` block, heat, system frames, marks, the footer). Every phone string in a cell passes `cleanText`. |
+| `table(head, rows, names)`, `summaryText(summary)`, `compareText(comparison, names)` | The text tables `perf summary` and `perf compare` print (`≥200` and `—` cells, the `Rate:` line, the `Screen events:` block, heat, system frames, marks, the `Boot N:` / `Files:` / `Loads:` / `Uploads:` block, the footer). Every phone string in a cell passes `cleanText`. |
 | `primaryOf(causes)`, `headerRate(header)`, `rankCauses(counts)` | The small rules the collector's live digest shares with the summary. |
 
 The report's types (`FileLine`, `PerfGapLine`, `HistPercentile`, `ParsedLog`, `ScreenSummary`,
-`HeatSummary`, `SystemSummary`, `LogSummary`, `Delta`, `CompareRow`, `Comparison`, `SkippedLines`)
+`HeatSummary`, `SystemSummary`, `BootSummary`, `BootPhase`, `BootFile`, `BootUpload`, `LogSummary`, `Delta`, `CompareRow`, `Comparison`, `SkippedLines`)
 are re-exported from `collector/types.ts`.
 
 ## Files
@@ -232,7 +232,7 @@ src/plugins/collector/
   session/          name.ts (file names), clock.ts (offset, page t), digest.ts, writer.ts (queue, gap, lost,
                     recording, emit), telemetry.ts (the log of a record, the telemetry line)
   adb/              run.ts (the process seam), parse.ts (pure parsers), loop.ts (reverse and poll rounds)
-  report/           runtime-free: index.ts (barrel), types.ts, parse.ts, hist.ts, summary.ts, compare.ts, text.ts
+  report/           runtime-free: index.ts (barrel), types.ts, parse.ts, hist.ts, summary.ts, boot.ts, compare.ts, text.ts
 ```
 
 ## Limits

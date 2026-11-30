@@ -10,6 +10,10 @@ export { isPerfLog, parsePerfLog } from "./parse";
 export { headerRate, primaryOf, rankCauses, summarize } from "./summary";
 export { compareText, groupThousands, summaryText, table } from "./text";
 export type {
+  BootFile,
+  BootPhase,
+  BootSummary,
+  BootUpload,
   CompareRow,
   Comparison,
   Delta,

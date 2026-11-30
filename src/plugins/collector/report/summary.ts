@@ -7,6 +7,7 @@
  * collector's live digest shares: the primary cause of a spike, the rate of a header, the order of
  * cause counts. Pure.
  */
+
 import type {
   PerfCause,
   PerfCollectorLine,
@@ -25,6 +26,7 @@ import {
   primaryCause,
   rateFps
 } from "../../perf/protocol";
+import { bootOf } from "./boot";
 import { gfxPercentile, histPercentile } from "./hist";
 import { isOverlayWhat } from "./parse";
 import type { HeatSummary, LogSummary, ParsedLog, ScreenSummary, SystemSummary } from "./types";
@@ -589,7 +591,8 @@ function secondsFrom(origin: number, t: number): number {
  * Summarizes a parsed log: one row per screen and rate (the same screen at 120 and at 60 fps is
  * two rows) with exact percentiles of the merged `frameHist`, GPU ms, spikes by primary cause,
  * passes, memory and the game's frame events; heat per device; system frames per mark segment;
- * the marks and every rate switch. Rows by seconds, longest first. Linear in the number of lines.
+ * the marks, the first-launch trace (`bootOf`, engine F260) and every rate switch. Rows by seconds,
+ * longest first. Linear in the number of lines.
  *
  * @param log - What parsePerfLog read.
  * @returns The summary.
@@ -628,6 +631,7 @@ export function summarize(log: ParsedLog): LogSummary {
       label: mark.label,
       auto: mark.auto === true
     })),
+    boot: bootOf(marks, log.assets),
     rateSwitches: rates.map(rate => ({
       at: secondsFrom(origin, rate.t),
       from: Number(rate.detail.from),

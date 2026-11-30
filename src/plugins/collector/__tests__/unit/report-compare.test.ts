@@ -50,6 +50,12 @@ function summaryOf(...screens: ScreenSummary[]): LogSummary {
     heat: [],
     system: [],
     marks: [],
+    boot: {
+      launches: [],
+      files: { count: 0, atBoot: 0, cached: 0, bytes: 0, fetchMs: 0, slowest: [] },
+      loads: [],
+      uploads: { count: 0, atBoot: 0, mb: 0, ms: 0, lost: 0, slowest: [] }
+    },
     rateSwitches: [],
     lost: 0,
     telemetry: 0,

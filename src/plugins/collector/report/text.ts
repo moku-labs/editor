@@ -6,6 +6,7 @@
  */
 import { cleanText } from "../../perf/protocol";
 import type {
+  BootSummary,
   Comparison,
   Delta,
   HeatSummary,
@@ -420,10 +421,139 @@ function marksLine(marks: LogSummary["marks"]): string[] {
   return [`Marks: ${named.join(DOT)}`];
 }
 
+/** Bytes in one MB as the boot block prints them (the engine's texture MB are MiB too). */
+const BYTES_PER_MB = 1_048_576;
+
+/** The indent of a slowest-item line under its block. */
+const ITEM_INDENT = "  ";
+
+/**
+ * Whole ms with thousands grouped.
+ *
+ * @param ms - The time.
+ * @returns e.g. "1 240 ms".
+ * @example
+ * ```ts
+ * msText(1240.4); // "1 240 ms"
+ * ```
+ */
+function msText(ms: number): string {
+  return `${groupThousands(Math.round(ms))} ms`;
+}
+
+/**
+ * Bytes as MB with one decimal.
+ *
+ * @param bytes - The size.
+ * @returns e.g. "2.0 MB".
+ * @example
+ * ```ts
+ * mbOfBytes(2_145_365); // "2.0 MB"
+ * ```
+ */
+function mbOfBytes(bytes: number): string {
+  return `${(bytes / BYTES_PER_MB).toFixed(1)} MB`;
+}
+
+/**
+ * The `Boot N:` lines: each launch's phases, in ms after its `boot:page` (the start reads 0).
+ *
+ * @param launches - The launches of the trace.
+ * @returns One line per launch.
+ */
+function bootLaunchLines(launches: BootSummary["launches"]): string[] {
+  return launches.map((launch, index) => {
+    const phases = launch.phases.map(
+      ({ phase, ms }) => `${cleanText(phase)} ${ms === 0 ? "0" : msText(ms)}`
+    );
+    return `Boot ${index + 1}: ${phases.join(DOT)}`;
+  });
+}
+
+/**
+ * The `Files:` line and one line per slowest file: fetch (+ decode) ms, size and source.
+ *
+ * @param files - The files block.
+ * @returns The lines; none without a file.
+ */
+function bootFileLines(files: BootSummary["files"]): string[] {
+  if (files.count === 0) return [];
+
+  const head = `Files: ${files.count} (${files.atBoot} at boot, ${files.cached} from cache)${DOT}${mbOfBytes(files.bytes)}${DOT}fetch ${msText(files.fetchMs)}`;
+  const items = files.slowest.map(file => {
+    const time =
+      file.decodeMs === null
+        ? msText(file.fetchMs)
+        : `${groupThousands(Math.round(file.fetchMs))} + ${msText(file.decodeMs)}`;
+    const size = file.bytes === null ? [] : [mbOfBytes(file.bytes)];
+    const source = file.source === null ? [] : [cleanText(file.source)];
+    const name = `${cleanText(file.key)} ${time}`;
+    return ITEM_INDENT + [name, ...size, ...source].join(DOT);
+  });
+  return [head, ...items];
+}
+
+/**
+ * The `Loads:` line: each bundle load, slowest first, with its files and size.
+ *
+ * @param loads - The loads.
+ * @returns The line; none without a load.
+ */
+function bootLoadLines(loads: BootSummary["loads"]): string[] {
+  if (loads.length === 0) return [];
+
+  const named = loads.map(load => {
+    const files = load.files === null ? [] : [`${load.files} files`];
+    const size = load.bytes === null ? [] : [mbOfBytes(load.bytes)];
+    const extra = [...files, ...size];
+    const tail = extra.length > 0 ? ` (${extra.join(", ")})` : "";
+    return `${cleanText(load.bundle)} ${msText(load.ms)}${tail}`;
+  });
+  return [`Loads: ${named.join(DOT)}`];
+}
+
+/**
+ * The `Uploads:` line and one line per slowest texture upload: ms, MB, size and format.
+ *
+ * @param uploads - The uploads block.
+ * @returns The lines; none without an upload or a lost count.
+ */
+function bootUploadLines(uploads: BootSummary["uploads"]): string[] {
+  if (uploads.count === 0 && uploads.lost === 0) return [];
+
+  const lost = uploads.lost > 0 ? `${DOT}${groupThousands(uploads.lost)} lost` : "";
+  const head = `Uploads: ${uploads.count} (${uploads.atBoot} at boot)${DOT}${uploads.mb.toFixed(1)} MB${DOT}${msText(uploads.ms)}${lost}`;
+  const items = uploads.slowest.map(upload => {
+    const size =
+      upload.width === null || upload.height === null ? [] : [`${upload.width}×${upload.height}`];
+    const format = upload.format === null ? [] : [cleanText(upload.format)];
+    const shape = [...size, ...format].join(" ");
+    const parts = [`${cleanText(upload.key)} ${msText(upload.ms)}`, `${upload.mb.toFixed(1)} MB`];
+    return `${ITEM_INDENT}${[...parts, ...(shape === "" ? [] : [shape])].join(DOT)}`;
+  });
+  return [head, ...items];
+}
+
+/**
+ * The first-launch block (engine F260): the boot phases per launch, the files, the loads and the
+ * uploads; nothing for a log without the trace.
+ *
+ * @param boot - The boot summary.
+ * @returns The lines.
+ */
+function bootBlock(boot: BootSummary): string[] {
+  return [
+    ...bootLaunchLines(boot.launches),
+    ...bootFileLines(boot.files),
+    ...bootLoadLines(boot.loads),
+    ...bootUploadLines(boot.uploads)
+  ];
+}
+
 /**
  * The lines `perf summary` prints: the device line, the screens table (one row per screen and
  * rate), the rate switches, the screens' frame events, the heat, the system frames per mark, the
- * marks and the footer. `≥200` for an over percentile, `—` for a missing value; whole ms for
+ * marks, the first-launch block (boot phases, files, loads, uploads) and the footer. `≥200` for an over percentile, `—` for a missing value; whole ms for
  * percentiles, one decimal for means. A block with nothing to say is left out.
  *
  * @param summary - The summary of a log.
@@ -458,6 +588,7 @@ export function summaryText(summary: LogSummary): string[] {
     ...heat.map(item => heatLine(item)),
     ...systemFramesBlock(summary.system),
     ...marksLine(summary.marks),
+    ...bootBlock(summary.boot),
     footerOf(summary)
   ];
 }
