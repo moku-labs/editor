@@ -131,6 +131,7 @@ describe("summarize — screens", () => {
       marks: [],
       rates: [],
       frameEvents: [],
+      assets: [],
       thermal: [],
       gfx: [],
       lost: 0,

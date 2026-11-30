@@ -28,6 +28,7 @@ type Collected = {
   marks: PerfMarkLine[];
   rates: PerfEventLine[];
   frameEvents: PerfEventLine[];
+  assets: PerfEventLine[];
   thermal: PerfThermalLine[];
   gfx: PerfCollectorLine[];
   lost: number;
@@ -282,9 +283,13 @@ function isFrameDetail(name: string, detail: PerfEventLine["detail"]): boolean {
 /** The game's frame events the report keeps (addendum 3B/4 item 1). */
 const FRAME_EVENTS: ReadonlySet<string> = new Set(["overlay", "pool-trim", "warm"]);
 
+/** The first-launch trace's events (F260): bundle files and loads, texture uploads. */
+const ASSET_EVENTS: ReadonlySet<string> = new Set(["bundle", "upload"]);
+
 /**
  * Sorts an event line: `rate` into rates, the game's `overlay`, `pool-trim` and `warm` into the
- * frame events, each after the check of its detail; any other name (`devtools`, `command`, …) is
+ * frame events, each after the check of its detail; `bundle` and `upload` into the assets (their
+ * details are read defensively by the boot summary); any other name (`devtools`, `command`, …) is
  * read and not kept.
  *
  * @param line - The line.
@@ -298,6 +303,7 @@ function keepEvent(line: LineObject, into: Collected): boolean {
   if (name === "rate") {
     return keepIf(isFiniteNumber(detail.from) && isFiniteNumber(detail.to), into.rates, line);
   }
+  if (ASSET_EVENTS.has(name)) return keepIf(true, into.assets, line);
   if (!FRAME_EVENTS.has(name)) return true;
 
   return keepIf(isFrameDetail(name, detail), into.frameEvents, line);
@@ -378,7 +384,8 @@ function readRaw(raw: string, into: Collected): void {
  * log cut in the middle of a write) counts `notJson`; no numeric `v` (the game's old log)
  * `noVersion`; another version `otherVersion`; an unknown kind `unknownKind`; a known kind that
  * fails its minimal check `badShape`. `overlay`, `pool-trim` and `warm` event lines go to
- * `frameEvents`, `rate` lines to `rates`; other event lines are read and not kept. `telemetry`
+ * `frameEvents`, `rate` lines to `rates`, `bundle` and `upload` lines to `assets`; other event
+ * lines are read and not kept. `telemetry`
  * lines (the wired device's) are counted in `telemetry` and kept out of every summary.
  *
  * @param text - The file's text.
@@ -396,6 +403,7 @@ export function parsePerfLog(text: string): ParsedLog {
     marks: [],
     rates: [],
     frameEvents: [],
+    assets: [],
     thermal: [],
     gfx: [],
     lost: 0,

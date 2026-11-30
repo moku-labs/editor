@@ -13,6 +13,10 @@ import type { HubDeviceEvent, LinkedDevice } from "../hub/types";
 import type { PerfCause } from "../perf/protocol";
 
 export type {
+  BootFile,
+  BootPhase,
+  BootSummary,
+  BootUpload,
   CompareRow,
   Comparison,
   Delta,

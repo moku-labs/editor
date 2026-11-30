@@ -37,6 +37,7 @@ const PROTOCOL_VALUES =
 describe("report boundary", () => {
   it("has the files of the spec", () => {
     expect(FILES.map(file => file.name).toSorted()).toEqual([
+      "boot.ts",
       "compare.ts",
       "hist.ts",
       "index.ts",
