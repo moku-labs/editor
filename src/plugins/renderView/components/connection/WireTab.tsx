@@ -3,7 +3,7 @@
  * columns. "Android by USB": the help line, the phones adb lists by phase (Connect, a spinner while
  * the game starts, Use or Connected for a linked phone, the warnings of an unauthorized or release
  * build; a rejection under its row), "No phone on USB …" or the adb-missing line. "iPhone and iPad":
- * the fixed line that there is no iOS debug build to link yet.
+ * the fixed line that an iPhone links on the network, not by wire.
  */
 import type { JSX } from "preact";
 import { activeSourcePlugin } from "../../../activeSource";

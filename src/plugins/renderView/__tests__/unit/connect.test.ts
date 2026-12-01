@@ -121,9 +121,10 @@ describe("By wire", () => {
 
   it("the By wire tab always shows the iPhone line, never a by-cable promise", () => {
     // Bug: an iPhone column that promises a cable connection v1 cannot make.
-    expect(IPHONE_LINE).toBe(
-      "iPhone and iPad: not available yet. There is no iOS debug build to link."
-    );
+    expect(IPHONE_LINE).toContain("not by wire");
+    // Bug (F257): the line said no iOS debug build exists after an iPhone linked on the network.
+    expect(IPHONE_LINE).not.toContain("no iOS debug build");
+    expect(IPHONE_LINE).toContain("native build ios --debug");
     expect(defaultTab(directoryOf({ wire: [PHONE] }))).toBe("wire");
     expect(defaultTab(directoryOf())).toBe("network");
   });

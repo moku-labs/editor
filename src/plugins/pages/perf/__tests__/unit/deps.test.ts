@@ -57,8 +57,38 @@ describe("noGamePage", () => {
     expect(page.headers.get("cache-control")).toBe("no-store");
     expect(page.headers.get("content-security-policy")).toBe("default-src 'none'");
     expect(page.headers.get("x-content-type-options")).toBe("nosniff");
-    expect(await page.text()).toBe(
-      "<!doctype html><title>moku-editor perf</title><p>No game is served here. Phones connect to this port; the tools page shows them in its device strip.</p>"
+    const text = await page.text();
+    expect(text).toContain(
+      "<p>No game is served here. Phones connect to this port; the tools page shows them in its device strip.</p>"
     );
+    expect(text).toContain('<meta http-equiv="refresh" content="3">');
+  });
+
+  it("keeps the no-game sentence while every linked phone is away", async () => {
+    const text = await noGamePage([{ model: "SM-A266B", online: false }]).text();
+    expect(text).toContain("No game is served here.");
+  });
+
+  it("names the linked phone the game runs on instead of the raw sentence", async () => {
+    // Bug (F257): the Game panel showed the raw no-game sentence while an iPhone was linked.
+    const text = await noGamePage([
+      { model: "iPhone14,3", online: true },
+      { model: "SM-A266B", online: false }
+    ]).text();
+    expect(text).not.toContain("No game is served here.");
+    expect(text).toContain("The game runs on iPhone14,3.");
+  });
+
+  it("names every online phone, says a linked phone without a model and escapes the model", async () => {
+    const both = await noGamePage([
+      { model: "iPhone14,3", online: true },
+      { model: "SM-A266B", online: true }
+    ]).text();
+    expect(both).toContain("The game runs on iPhone14,3 and SM-A266B.");
+    // eslint-disable-next-line unicorn/no-null -- the hub's model is null when the phone sent none
+    const unnamed = await noGamePage([{ model: null, online: true }]).text();
+    expect(unnamed).toContain("The game runs on a linked phone.");
+    const odd = await noGamePage([{ model: "<b>&", online: true }]).text();
+    expect(odd).toContain("The game runs on &lt;b&gt;&amp;.");
   });
 });

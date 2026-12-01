@@ -228,6 +228,6 @@ the timeline is 220 high and the Connect and passes panels are one column. No ho
 | An Android WebView's `performance.memory` is frozen (the A26 finding). | Never shown as the device's heap: a wired phone's heap comes from CDP over USB; a phone on the network reads "Not available: connect by wire to read the heap". |
 | GPU clock scaling (DVFS). | A wired phone's GPU ms carries its clock ("at 585 MHz, 64 % busy"). |
 | Filters by kind only (v1). | No filter parameters. |
-| Connect v1: no LAN scan, no editor-issued code, no QR, no iOS debug build. | "Listen on the network" and the address the phone dials; the iPhone line. |
+| Connect v1: no LAN scan, no editor-issued code, no QR; an iPhone links on the network only, its address typed on the overlay (engine F256). | "Listen on the network" and the address the phone dials; the iPhone line. |
 | `editor.perf.detail` rows older than the newest held frame are not merged (perf's `appendFrames` dedups by frame). | The range keeps the history's rows; the detail's nodes still show. |
 | No render phase split, no per-pool counts (F-R1); texture rows from the committed asset manifest (F-R2); the release log is a diff (F-R3); tree types are ui tags and entity kinds (F-G1). | As before. |

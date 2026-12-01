@@ -24,14 +24,17 @@ export const CABLE_EMPTY = "No phone on USB. Plug one in with USB debugging on."
 export const ADB_MISSING =
   "adb not found: install Android platform-tools to connect by wire. On the network works without it.";
 
-/** By wire, right column: there is no iOS debug build to link (2026-10-16). */
+/**
+ * By wire, right column: an iPhone links on the network only; its debug build does not dial the
+ * baked address yet (engine F256), so the address is typed on the overlay (2026-11-30).
+ */
 export const IPHONE_LINE =
-  "iPhone and iPad: not available yet. There is no iOS debug build to link.";
+  "iPhone and iPad: not by wire. Link one On the network: build with `moku-game native build ios --debug --editor <address>`, then type the address on the overlay's Link tab.";
 
 /** On the network. */
 export const LISTEN_NOTE = "The phone dials this computer; nothing is scanned.";
 export const NETWORK_HELP =
-  "The phone and this computer must share a network. Android needs a debug build from `@moku-labs/native` 0.3.9 or newer (cleartext on; LAN scope to verify on the A26); there is no iOS debug build yet. A game in a phone browser cannot link.";
+  "The phone and this computer must share a network. Android needs a debug build from `@moku-labs/native` 0.3.9 or newer (cleartext on; LAN scope to verify on the A26). An iPhone needs an iOS debug build (`moku-game native build ios --debug`) and, for now, the address typed on the overlay's Link tab. A game in a phone browser cannot link.";
 
 /** A wrong pairing code. */
 export const CODE_MISMATCH = "That code does not match. Try again.";

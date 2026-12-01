@@ -88,6 +88,7 @@ function stubEditor(sessions: CollectorSessionInfo[] = []) {
           `stopDevices, perf.json ${existsSync(perfDiscoveryPath(root)) ? "kept" : "gone"}`
         );
       }),
+      devices: () => [{ model: "SM-A266B", online: true }],
       path: () => "/__editor",
       token: () => TOKEN
     },
@@ -146,7 +147,9 @@ describe("runPerf start", () => {
 
     const options = editor.hub.listenDevices.mock.calls[0]?.[0];
     const home = options?.routes?.["/"];
-    expect(home).toBeInstanceOf(Response);
+    expect(home).toBeTypeOf("function");
+    const page = typeof home === "function" ? (home as () => Response)() : undefined;
+    expect(await page?.text()).toContain("The game runs on SM-A266B.");
     const request = { code: "4821", model: "SM-A266B", address: "192.168.1.23", link: "lan" };
     const linked = await options?.confirm(
       { ...request, link: "lan", engine: null, build: null },

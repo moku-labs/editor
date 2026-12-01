@@ -160,8 +160,8 @@ the phone, or the app stops.
 
 ## Limits (v1, honest)
 
-- Telemetry is Android by wire only. A LAN device reads `not-wired`, an iPhone `ios`: there is no
-  iOS debug build in `@moku-labs/native` 0.3.9.
+- Telemetry is Android by wire only. A LAN device reads `not-wired`, an iPhone `ios`: an iPhone
+  links on the network only, so there is no adb to read it.
 - "Discovered" means plugged in over adb, asking to pair, or linked; phones on the Wi-Fi that never
   dialled the editor are not seen. No mDNS, no QR in v1.
 - Two phones of one model are told apart only by the app each runs (see "Matching a phone"): two

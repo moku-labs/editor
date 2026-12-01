@@ -116,6 +116,8 @@ describe("moku-editor perf", () => {
     clients.push(phone);
     phone.send(notification("editor", "pair", { code: "4821", device: { model: "SM-A266B" } }));
     await phone.next(isNote("editor", "paired"));
+    const linkedHome = await fetch(`http://${address}/`);
+    expect(await linkedHome.text()).toContain("The game runs on SM-A266B.");
     phone.send(
       batch([headerLine(100), sampleLine(1100), sampleLine(2100), spikeLine(1200, ["upload"])])
     );
