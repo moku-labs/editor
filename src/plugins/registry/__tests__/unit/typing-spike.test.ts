@@ -93,7 +93,7 @@ describe("typing spike (S1)", () => {
       commands: Object.values(commands)
     };
 
-    expect(module.sources).toHaveLength(22);
+    expect(module.sources).toHaveLength(23);
     expect(module.commands).toHaveLength(23);
   });
 

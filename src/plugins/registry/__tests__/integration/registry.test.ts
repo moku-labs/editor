@@ -50,12 +50,12 @@ afterEach(async () => {
 });
 
 describe("registry integration", () => {
-  it("lists the bare game's 22 sources and 23 commands without modules", async () => {
+  it("lists the bare game's 23 sources and 23 commands without modules", async () => {
     const app = framework.createApp({ pluginConfigs: { registry: { game: game.app } } });
     await app.start();
 
     const manifest = app.registry.manifest();
-    expect(manifest.sources).toHaveLength(22);
+    expect(manifest.sources).toHaveLength(23);
     expect(manifest.commands).toHaveLength(23);
     expect(manifest.game).toBe("game");
 
@@ -72,7 +72,7 @@ describe("registry integration", () => {
 
     const manifest = app.registry.manifest();
     expect(manifest.game).toBe("tiny-game 0.0.0");
-    expect(manifest.sources).toHaveLength(23);
+    expect(manifest.sources).toHaveLength(24);
     expect(manifest.commands).toHaveLength(24);
     expect(manifest.sources.at(-1)?.id).toBe("tiny.coins");
     expect(manifest.commands.at(-1)?.id).toBe("tiny.addCoins");
@@ -231,7 +231,7 @@ describe("registry types", () => {
     });
 
     expectTypeOf(app.probe.registry).returns.toEqualTypeOf<RegistryApi>();
-    expect(app.probe.registry().manifest().sources).toHaveLength(22);
+    expect(app.probe.registry().manifest().sources).toHaveLength(23);
   });
 });
 
