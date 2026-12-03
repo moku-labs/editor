@@ -171,10 +171,10 @@ export function pairingSocketsOf(state: HubState, address: string): number {
  * @returns The reason, or undefined when the pairing may go on.
  */
 function busyReason(state: HubState): BusyReason | undefined {
-  const { pairing } = state;
-  const waiting = pairing.queue.length + (pairing.asking === undefined ? 0 : 1);
   if (!hasRoom(state)) return "devices";
 
+  const { pairing } = state;
+  const waiting = pairing.queue.length + (pairing.asking === undefined ? 0 : 1);
   return waiting >= MAX_WAITING ? "waiting" : undefined;
 }
 
@@ -218,7 +218,7 @@ function confirmPairing(ctx: HubCtx, conn: AgentConn, request: PairRequest, byKe
     return;
   }
 
-  const id = deviceIdFrom(state.devices);
+  const id = deviceIdFrom({ has: key => state.devices.has(key) || state.forgotten.has(key) });
   const token = newToken();
   const record: DeviceRecord = {
     id,
@@ -236,11 +236,7 @@ function confirmPairing(ctx: HubCtx, conn: AgentConn, request: PairRequest, byKe
     latencyMs: null
   };
   touchRecord(state, record);
-  if (conn.device !== undefined) {
-    conn.device.id = id;
-    // Only a paired connection is pinged: the silence counts from here, not from the open.
-    conn.device.heardAt = record.pairedAt;
-  }
+  if (conn.device !== undefined) conn.device.id = id;
 
   const engine = state.engineId ?? UNKNOWN_ENGINE;
   sendJson(conn, notification("editor", "paired", { device: id, token, engine }));

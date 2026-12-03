@@ -273,8 +273,8 @@ export type DeviceConn = {
   challenged: boolean;
   /** Epoch ms of the last ping, also its payload; undefined once its pong came, or before one. */
   pingAt: number | undefined;
-  /** Epoch ms of the open, the pairing or the last pong (any payload): what the silence is counted from. */
-  heardAt: number;
+  /** Pings sent since the last pong (any payload). */
+  unanswered: number;
 };
 
 /**
@@ -649,6 +649,8 @@ export type HubState = {
   confirm: PairConfirm | undefined;
   /** Paired devices of this device-mode run, by id, the last linked last. Tokens never leave this map except in `paired`. */
   devices: Map<string, DeviceRecord>;
+  /** Ids of the records forgotten in this run: never given again (the collector's logs are keyed by id). */
+  forgotten: Set<string>;
   /** Waiting pairings (FIFO), the one being asked, and the cooldown end per peer address. */
   pairing: {
     queue: PairTicket[];

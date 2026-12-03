@@ -29,12 +29,12 @@ function randomHex(): string {
 /**
  * A free device id: `d-` and four hex digits, drawn again on collision (like session ids).
  *
- * @param taken - The paired devices.
+ * @param taken - The ids in use.
  * @param nextHex - The hex source (random by default).
  * @returns The id.
  */
 export function deviceIdFrom(
-  taken: ReadonlyMap<string, unknown>,
+  taken: Pick<ReadonlyMap<string, unknown>, "has">,
   nextHex: () => string = randomHex
 ): string {
   let id = `d-${nextHex()}`;
@@ -93,6 +93,7 @@ export function makeRoom(ctx: HubCtx): boolean {
   if (record === undefined) return false;
 
   state.devices.delete(record.id);
+  state.forgotten.add(record.id);
   ctx.log.debug("hub:device-forgotten", { id: record.id, model: record.model, link: record.link });
   return true;
 }

@@ -1,4 +1,5 @@
 /* eslint-disable sonarjs/no-hardcoded-ip -- LAN phone addresses are the cases under test */
+import { randomBytes } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { notification } from "../../../registry/protocol";
 import { createHubApi } from "../../api";
@@ -13,6 +14,11 @@ import { createDeviceHarness, ENGINE, flush, helloOf, pairAdb, pairOf, paramsOf 
 // socket handler, with device mode on behind fake listeners and a recording
 // confirm. PHONE is a LAN phone's address.
 // ─────────────────────────────────────────────────────────────────────────────
+
+vi.mock("node:crypto", async importOriginal => {
+  const crypto = await importOriginal<typeof import("node:crypto")>();
+  return { ...crypto, randomBytes: vi.fn(crypto.randomBytes) };
+});
 
 const PHONE = "192.168.1.23";
 const NOW = 1_000_000;
@@ -271,6 +277,12 @@ describe("pairing: refusals", () => {
       "pairing busy"
     ]);
     expect(sockets[4]?.closes).toEqual([{ code: 1008, reason: "pairing busy" }]);
+    expect(harness.ctx.log.info).toHaveBeenCalledWith("hub:pair-busy", {
+      address: "192.168.1.25",
+      model: "SM-A266B",
+      reason: "waiting",
+      max: 4
+    });
   });
 
   it("refuses the seventeenth device with pairing busy while all sixteen are connected", async () => {
@@ -296,6 +308,23 @@ describe("pairing: a slot of a phone that left is free again (F280)", () => {
     for (let launch = 0; launch < 40; launch += 1) harness.close(pairAdb(harness).socket);
 
     expect(harness.ctx.state.devices.size).toBe(16);
+  });
+
+  it("never gives the id of a forgotten phone again (bug: its log file would take another phone's lines)", async () => {
+    const harness = await deviceMode();
+    const ids = Array.from({ length: 17 }, () => {
+      const { socket, id } = pairAdb(harness);
+      harness.close(socket);
+      return id;
+    });
+    const hex = String(ids[0]).slice(2);
+    vi.mocked(randomBytes).mockImplementationOnce((() =>
+      Buffer.from(hex, "hex")) as typeof randomBytes);
+
+    const { id } = pairAdb(harness);
+
+    expect(harness.ctx.state.devices.has(String(ids[0]))).toBe(false);
+    expect(id).not.toBe(ids[0]);
   });
 
   it("lets go of the phone that linked longest ago, never a connected one", async () => {

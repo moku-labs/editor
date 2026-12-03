@@ -34,6 +34,7 @@ export function createHubState(_ctx: { readonly config: Readonly<HubConfig> }): 
     deviceListen: undefined,
     confirm: undefined,
     devices: new Map(),
+    forgotten: new Set(),
     pairing: { queue: [], asking: undefined, cooldown: new Map(), busyLoggedAt: undefined },
     engineId: undefined,
     editorMethods: new Map(),

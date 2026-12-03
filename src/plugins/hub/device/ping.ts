@@ -4,7 +4,7 @@
  * that echoes the payload of the connection's last ping sets the record's `latencyMs` (the last
  * value; null before the first pong). A WebView answers pings at the protocol level, so the phone
  * needs nothing. Bun's own keep-alive pongs carry another payload and set no latency. A connection
- * without any pong for SILENT_MS is closed 1001 `silent`: the pings themselves keep Bun's idle timeout
+ * that answered none of MAX_UNANSWERED pings is closed 1001 `silent`: the pings themselves keep Bun's idle timeout
  * from firing, so a phone cut dead without a close would stay connected for good (F280). The interval is
  * unref'd and cleared by `teardownDevices`.
  */
@@ -16,9 +16,10 @@ import type { HubSocket, HubState } from "../types";
 export const PING_EVERY_MS = 1000;
 
 /**
- * How long a paired connection may answer no ping, in ms; then it is closed.
+ * How many pings in a row a paired connection may leave unanswered (a minute's worth); then it is
+ * closed. Counted in pings, not in time: a computer that slept has sent none.
  */
-const SILENT_MS = 60_000;
+const MAX_UNANSWERED = 60;
 
 /**
  * Close code of a server-side end.
@@ -33,7 +34,7 @@ const DECODER = new TextDecoder();
 /**
  * Pings every paired device connection whose socket can ping, and remembers the send time on the
  * connection. A ping no pong answered is replaced: its late pong no longer matches. A connection
- * silent for SILENT_MS is closed instead.
+ * with MAX_UNANSWERED pings unanswered is closed instead.
  *
  * @param state - Hub state.
  * @param now - Epoch ms of this tick.
@@ -43,12 +44,13 @@ export function pingDevices(state: HubState, now: number): void {
     if (conn.kind !== "agent" || conn.device?.id === undefined) continue;
     if (state.devices.get(conn.device.id)?.conn !== conn.conn) continue;
     if (conn.socket.ping === undefined) continue;
-    if (now - conn.device.heardAt >= SILENT_MS) {
+    if (conn.device.unanswered >= MAX_UNANSWERED) {
       conn.socket.close(GOING_AWAY, "silent");
       continue;
     }
 
     conn.device.pingAt = now;
+    conn.device.unanswered += 1;
     conn.socket.ping(String(now));
   }
 }
@@ -66,7 +68,7 @@ export function onPong(state: HubState, ws: HubSocket, data: Uint8Array, now: nu
   const conn = state.conns.get(ws.data.conn);
   const device = conn?.kind === "agent" ? conn.device : undefined;
   if (device?.id === undefined) return;
-  device.heardAt = now;
+  device.unanswered = 0;
   if (device.pingAt === undefined) return;
   if (DECODER.decode(data) !== String(device.pingAt)) return;
 

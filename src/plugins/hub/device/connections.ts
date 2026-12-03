@@ -38,7 +38,7 @@ export function closeUnpaired(
  * Pairs a token upgrade at open: the record's connection, address and link follow the new socket,
  * an older live connection of the record is announced `closed` (`replaced`) and closed 1001
  * `replaced`, then `connected` is emitted and the engine refreshed. A record forgotten since the
- * upgrade (device mode stopped) closes the socket 4401.
+ * upgrade (device mode stopped, its slot taken) closes the socket 4401.
  *
  * @param ctx - Domain context of the hub.
  * @param conn - The new agent connection.
@@ -92,7 +92,7 @@ export function openDevice(
     challenge: undefined,
     challenged: false,
     pingAt: undefined,
-    heardAt: Date.now()
+    unanswered: 0
   };
   conn.device = device;
   if (data.id === undefined) armPairDeadline(conn, device);

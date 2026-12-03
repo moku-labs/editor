@@ -117,7 +117,7 @@ afterEach(async () => {
 });
 
 describe("a measure of many launches (F280)", () => {
-  it("takes thirty launches of two apps, each cut dead, a save import wiping the token every other one", async () => {
+  it("takes sixty launches of two apps, each cut dead, a save import wiping the token every other one", async () => {
     const { editor, listen } = await startDevices();
 
     let credentials: { device: string; token: string } | undefined;
@@ -137,9 +137,11 @@ describe("a measure of many launches (F280)", () => {
       Reflect.apply(Reflect.get(phone.socket, "terminate"), phone.socket, []);
     }
 
-    const lines = events.filter(event => event.kind === "lines");
-    expect(lines.length).toBeGreaterThanOrEqual(31);
-    expect(editor.hub.devices().length).toBeLessThanOrEqual(16);
+    // Launch 1 pairs, every wiped one pairs again; each record brought its line (a launch back with
+    // its token resends index 0, a duplicate).
+    const wrote = events.flatMap(event => (event.kind === "lines" ? [event.device.id] : []));
+    expect(new Set(wrote).size).toBe(31);
+    expect(editor.hub.devices()).toHaveLength(16);
   }, 20_000);
 });
 

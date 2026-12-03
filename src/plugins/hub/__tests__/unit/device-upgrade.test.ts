@@ -364,7 +364,7 @@ function openDeviceConn(ctx: TestCtx, address: string, id?: string): void {
       challenge: undefined,
       challenged: false,
       pingAt: undefined,
-      heardAt: expect.any(Number)
+      unanswered: 0
     }
   });
 }

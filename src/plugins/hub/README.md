@@ -526,7 +526,7 @@ is asked. `normalizeModel` drops those characters from a model it is given (adb'
 | Step | Rule |
 |---|---|
 | Too many | 16 devices connected, or 4 pairings waiting: close 1008 `pairing busy`, logged `hub:pair-busy { address, model, reason, max }` at most once in 30 s |
-| 16 records, some away | the new phone, once confirmed, takes the slot of one that is away: a phone by wire first (it pairs again without a question), then a LAN phone, the one that linked longest ago first. The forgotten phone gets 4401 and pairs again |
+| 16 records, some away | the new phone, once confirmed, takes the slot of one that is away: a phone by wire first (it pairs again without a question), then a LAN phone, the one that linked longest ago first. The forgotten phone gets 4401 and pairs again with a new id, so its log goes on in a new file; its old id is not given again in the run |
 | adb under `pairing: "lan"` | confirmed at once, no question |
 | LAN under `pairing: "lan"`, with the id of a usable link key | `editor`/`challenge { nonce }` instead of a question; the `proof` pairs it (`hub:paired` with `linkKey: true`). See [Link key](#link-key) |
 | Otherwise | queued; `confirm(request, signal)` is asked one ticket at a time. `PairRequest` is `{ code, model, address, link, engine, build }` (model normalized, `SM-A266B`) |
@@ -542,7 +542,7 @@ closed 1001 `replaced` (announced `closed` with reason `replaced`, carrying the 
 connection's address and link and `online: false`), then `connected` is emitted. The
 log indices of the record are kept, so a resend after a reconnect is skipped.
 
-A paired connection that answers no ping for 60 s is closed 1001 `silent`: the once-a-second pings keep
+A paired connection that answers none of 60 pings in a row (one a second) is closed 1001 `silent`: the once-a-second pings keep
 Bun's idle timeout from firing, so a phone cut dead without a close would hold its slot for good.
 
 ### Link key

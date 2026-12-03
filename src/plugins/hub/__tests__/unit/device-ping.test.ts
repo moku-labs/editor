@@ -77,12 +77,12 @@ describe("device ping", () => {
     expect(latencyOf(harness)).toBe(9);
   });
 
-  it("closes a connection silent for 60 s, and keeps one that answers (bug F280: the pings keep Bun's idle timeout from firing, so a phone cut dead stays online)", async () => {
+  it("closes a connection that answered none of 60 pings, and keeps one that answers (bug F280: the pings keep Bun's idle timeout from firing, so a phone cut dead stays online)", async () => {
     const harness = await createDeviceHarness();
     const { socket: dead } = pairAdb(harness);
     const { socket: alive } = pairAdb(harness);
 
-    for (let second = 1; second < 60; second += 1) {
+    for (let second = 1; second <= 60; second += 1) {
       await vi.advanceTimersByTimeAsync(1000);
       pong(harness, alive, "");
     }
@@ -91,6 +91,17 @@ describe("device ping", () => {
 
     expect(dead.closes).toEqual([{ code: 1001, reason: "silent" }]);
     expect(alive.closes).toEqual([]);
+  });
+
+  it("keeps a healthy phone over a sleep of the computer, which sent no pings", async () => {
+    const harness = await createDeviceHarness();
+    const { socket } = pairAdb(harness);
+    await vi.advanceTimersByTimeAsync(1000);
+
+    vi.setSystemTime(Date.now() + 3_600_000);
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(socket.closes).toEqual([]);
   });
 
   it("counts the silence of a phone that waited for its answer from the pairing", async () => {
