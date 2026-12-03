@@ -370,7 +370,11 @@ const STRIDES: Readonly<Record<keyof FrameColumns, number>> = {
   kept: 1,
   retakes: 1,
   targetsCreated: 1,
-  targetsDestroyed: 1
+  targetsDestroyed: 1,
+  edges: 1,
+  edgeMs: 1,
+  edgeMaxMs: 1,
+  edgePath: 1
 };
 
 /** The column names in a fixed order. */
@@ -395,7 +399,7 @@ const PASS_KIND_BYTE: Readonly<Record<PassKind, number>> = { canvas: 0, texture:
 const PASS_KIND_NAMES: readonly PassKind[] = ["canvas", "texture", "filter"];
 
 /**
- * Allocates the 39 columns of a ring of `capacity` frames.
+ * Allocates the 43 columns of a ring of `capacity` frames.
  *
  * @param capacity - Frames.
  * @returns The columns.
@@ -440,7 +444,11 @@ function createColumns(capacity: number): FrameColumns {
     kept: new Float32Array(capacity).fill(Number.NaN),
     retakes: new Float32Array(capacity).fill(Number.NaN),
     targetsCreated: new Float32Array(capacity).fill(Number.NaN),
-    targetsDestroyed: new Float32Array(capacity).fill(Number.NaN)
+    targetsDestroyed: new Float32Array(capacity).fill(Number.NaN),
+    edges: new Uint16Array(capacity),
+    edgeMs: new Float32Array(capacity).fill(Number.NaN),
+    edgeMaxMs: new Float32Array(capacity).fill(Number.NaN),
+    edgePath: new Uint16Array(capacity)
   };
 }
 
@@ -1094,6 +1102,10 @@ function writeSlot(ring: MutableRing, slot: number, frame: number, input: FakeFr
   c.retakes[slot] = input.retakes ?? Number.NaN;
   c.targetsCreated[slot] = Number.NaN;
   c.targetsDestroyed[slot] = Number.NaN;
+  c.edges[slot] = 0;
+  c.edgeMs[slot] = Number.NaN;
+  c.edgeMaxMs[slot] = Number.NaN;
+  c.edgePath[slot] = 0;
   c.reason[slot] = input.reason ?? 255;
 }
 

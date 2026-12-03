@@ -330,6 +330,8 @@ function createCountedPixi() {
     FilterSystem: StandInFilterSystem,
     GpuTextureSystem: StandInGpuTextureSystem,
     GlTextureSystem: StandInGlTextureSystem,
+    TexturePool: { _buckets: new Map<number, readonly object[]>() },
+    ExtensionType: { WebGLPipes: "webgl-pipes", WebGPUPipes: "webgpu-pipes" },
     extensions: {
       add: (...classes: ExtensionClass[]): void => {
         registry.push(...classes);

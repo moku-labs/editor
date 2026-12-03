@@ -21,6 +21,16 @@ import { recorderPlugin } from "../..";
 /** The game's player and session. */
 type Tree = Record<string, never>;
 
+/**
+ * What the engine reads from a Pixi module besides the application: the extension registry its
+ * shape pipe goes into, and the texture pool its sample sums. Both stay empty.
+ */
+const silentModule = {
+  TexturePool: { _buckets: new Map<number, readonly object[]>() },
+  ExtensionType: { WebGLPipes: "webgl-pipes", WebGPUPipes: "webgpu-pipes" },
+  extensions: { add: (): void => undefined, remove: (): void => undefined }
+};
+
 /** A Pixi application with what the engine's host, render and sample call. */
 class StandInApplication {
   renderer = {
@@ -64,7 +74,10 @@ function createRealGame() {
       model: { playerProvider: memory(), initialPlayer: {}, initialSession: {}, seed: 1 },
       clock: { source: fakeClock(1000) },
       flow: { mainFlow, safeNode: "home" },
-      renderer: { mount, loadPixi: async () => ({ Application: StandInApplication }) as never }
+      renderer: {
+        mount,
+        loadPixi: async () => ({ ...silentModule, Application: StandInApplication }) as never
+      }
     }
   });
   app.log.clearSinks();

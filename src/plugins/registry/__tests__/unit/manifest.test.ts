@@ -59,7 +59,7 @@ describe("buildManifest", () => {
     expect(manifest.game).toBe("tiny-game 0.0.0");
     expect(manifest.sources.map(source => source.id)).toEqual([...ctx.state.sources.keys()]);
     expect(manifest.commands.map(command => command.id)).toEqual([...ctx.state.commands.keys()]);
-    expect(manifest.sources).toHaveLength(22);
+    expect(manifest.sources).toHaveLength(23);
     expect(manifest.commands).toHaveLength(23);
     expect("panels" in manifest).toBe(false);
   });

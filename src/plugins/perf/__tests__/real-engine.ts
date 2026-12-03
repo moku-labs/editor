@@ -23,6 +23,17 @@ type Tree = Record<string, never>;
 const silentRunner = { add: (): void => undefined, remove: (): void => undefined };
 
 /**
+ * What the engine reads from a Pixi module besides the application: the extension registry its
+ * shape pipe goes into, and the texture pool its sample sums. The stand-in draws nothing, so both
+ * stay empty.
+ */
+const silentModule = {
+  TexturePool: { _buckets: new Map<number, readonly object[]>() },
+  ExtensionType: { WebGLPipes: "webgl-pipes", WebGPUPipes: "webgpu-pipes" },
+  extensions: { add: (): void => undefined, remove: (): void => undefined }
+};
+
+/**
  * A Pixi application with what the engine's host, render and sample call: init, a webgl renderer
  * with no textures, a canvas; and the runners a build without the agent flag counts passes on.
  */
@@ -103,7 +114,9 @@ function createRealGame(options: RealGameOptions) {
         onDemand: options.onDemand ?? false,
         ...(options.backend === "webgpu"
           ? { preference: "webgpu" as const, loadPixi: async () => countedGpuPixi() as never }
-          : { loadPixi: async () => ({ Application: StandInApplication }) as never })
+          : {
+              loadPixi: async () => ({ ...silentModule, Application: StandInApplication }) as never
+            })
       }
     }
   });
