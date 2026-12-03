@@ -4,13 +4,23 @@
  * once; every other pairing waits in a FIFO queue and the CLI's `confirm` is asked one ticket at a
  * time. A confirmed phone gets a device record, `paired { device, token, engine }` and the event
  * `connected`; a refused or timed-out one is closed 1008 and its address cools down for 10 s. The
- * token is never logged.
+ * token is never logged. A LAN phone under `pairing: "lan"` whose `pair` names a usable link key is
+ * sent a `challenge` instead of a question, and its `proof` pairs it (link key); the key, its id, the
+ * nonce and the mac are never logged.
  */
-import type { Message } from "../../registry/protocol";
+import { randomBytes } from "node:crypto";
+import type { Json, Message } from "../../registry/protocol";
 import { isRequest, isResponse, notification } from "../../registry/protocol";
 import { refreshAndPublish } from "../engine";
-import { normalizeModel, parsePairParams } from "../protocol";
-import { newToken } from "../security/token";
+import type { PairParams } from "../protocol";
+import {
+  LINK_KEY_REFUSED,
+  linkProofText,
+  normalizeModel,
+  parsePairParams,
+  parseProofParams
+} from "../protocol";
+import { newToken, sameToken } from "../security/token";
 import { sendJson, strike } from "../sockets/send";
 import type {
   AgentConn,
@@ -18,10 +28,12 @@ import type {
   DeviceRecord,
   HubCtx,
   HubState,
+  LinkChallenge,
   PairConfirm,
   PairRequest,
   PairTicket
 } from "../types";
+import { linkKeysDirectory, proofOf, readLinkKey } from "./link-keys";
 import { deviceIdFrom, emitDevice, linkedDevice } from "./records";
 
 /**
@@ -55,6 +67,11 @@ export const MAX_PAIRING_SOCKETS = 4;
  * Policy-violation close code.
  */
 const POLICY_VIOLATION = 1008;
+
+/**
+ * The bytes of a challenge's nonce.
+ */
+const NONCE_BYTES = 16;
 
 /**
  * The engine id `paired` carries before the hub published one.
@@ -136,13 +153,15 @@ export function pairingSocketsOf(state: HubState, address: string): number {
 /**
  * Pairs a phone: a device record with a fresh id and token, the connection becomes paired, the
  * phone gets `paired { device, token, engine }`, `connected` is emitted and the computer's engine
- * is refreshed through files. Logged `hub:paired` without the token.
+ * is refreshed through files. Logged `hub:paired` without the token, with `linkKey: true` when the
+ * build's key paired it.
  *
  * @param ctx - Domain context of the hub.
  * @param conn - The pairing connection.
  * @param request - What the phone sent.
+ * @param byKey - The phone proved its link key; nobody was asked.
  */
-function confirmPairing(ctx: HubCtx, conn: AgentConn, request: PairRequest): void {
+function confirmPairing(ctx: HubCtx, conn: AgentConn, request: PairRequest, byKey = false): void {
   const { state } = ctx;
   const id = deviceIdFrom(state.devices);
   const token = newToken();
@@ -166,7 +185,12 @@ function confirmPairing(ctx: HubCtx, conn: AgentConn, request: PairRequest): voi
 
   const engine = state.engineId ?? UNKNOWN_ENGINE;
   sendJson(conn, notification("editor", "paired", { device: id, token, engine }));
-  ctx.log.info("hub:paired", { id, model: request.model, link: request.link });
+  ctx.log.info("hub:paired", {
+    id,
+    model: request.model,
+    link: request.link,
+    ...(byKey ? { linkKey: true } : {})
+  });
   emitDevice(ctx, { kind: "connected", device: linkedDevice(state, record) });
   void refreshAndPublish(ctx);
 }
@@ -177,7 +201,7 @@ function confirmPairing(ctx: HubCtx, conn: AgentConn, request: PairRequest): voi
  * @param ctx - Domain context of the hub.
  * @param conn - The pairing connection.
  * @param request - What the phone sent.
- * @param reason - "pairing refused" or "pairing timed out".
+ * @param reason - "pairing refused", "pairing timed out" or "link key refused".
  */
 function refusePairing(ctx: HubCtx, conn: AgentConn, request: PairRequest, reason: string): void {
   ctx.state.pairing.cooldown.set(request.address, Date.now() + PAIR_COOLDOWN_MS);
@@ -289,11 +313,160 @@ function isBusy(state: HubState): boolean {
 }
 
 /**
- * One message of a pairing socket (a device connection without an id). Anything but an
- * `editor`/`pair` notification closes it 1008 `pair first`; malformed params or a second `pair`
- * while one waits are a strike (the first-message deadline keeps running); a full house closes
- * 1008 `pairing busy`. A valid `pair` clears the deadline: an adb phone under `pairing: "lan"`
- * pairs at once; every other phone waits for the person.
+ * The pairing as the person is asked about it, from what the phone sent.
+ *
+ * @param params - The checked `pair` params.
+ * @param device - The device side of the connection.
+ * @returns The request.
+ */
+function requestOf(params: PairParams, device: DeviceConn): PairRequest {
+  return {
+    code: params.code,
+    model: normalizeModel(params.device.model),
+    address: device.address,
+    link: device.link,
+    // eslint-disable-next-line unicorn/no-null -- null is "not reported" on PairRequest
+    engine: params.device.engine ?? null,
+    // eslint-disable-next-line unicorn/no-null -- null is "not reported" on PairRequest
+    build: params.device.build ?? null,
+    ...(params.device.appId === undefined ? {} : { appId: params.device.appId })
+  };
+}
+
+/**
+ * The link key of an id, when it is usable now.
+ *
+ * @param ctx - Domain context of the hub.
+ * @param id - The key's id.
+ * @returns The key bytes, or undefined.
+ */
+function usableKey(ctx: HubCtx, id: string): ReturnType<typeof readLinkKey> {
+  return readLinkKey(linkKeysDirectory(ctx.config.linkKeys), id, Date.now());
+}
+
+/**
+ * The link-key challenge of a pairing: only for a LAN phone under `pairing: "lan"`, with the LAN
+ * listener on (its address is part of the proof) and an id that names a usable key. It ends with
+ * PAIR_FIRST_MS or `pairTimeoutMs`, whichever is shorter.
+ *
+ * @param ctx - Domain context of the hub.
+ * @param id - The id the phone named, if any.
+ * @param request - The pairing.
+ * @returns The challenge with a fresh nonce, or undefined: the phone goes by its code.
+ */
+function challengeFor(
+  ctx: HubCtx,
+  id: string | undefined,
+  request: PairRequest
+): LinkChallenge | undefined {
+  const listening = typeof ctx.state.deviceListen?.lan === "string";
+  const isLanPairing = request.link === "lan" && ctx.config.pairing === "lan" && listening;
+  if (!isLanPairing) return undefined;
+
+  const isKeyUsable = id !== undefined && usableKey(ctx, id) !== undefined;
+  if (!isKeyUsable) return undefined;
+
+  return {
+    request,
+    id,
+    nonce: randomBytes(NONCE_BYTES).toString("hex"),
+    until: Date.now() + Math.min(PAIR_FIRST_MS, ctx.config.pairTimeoutMs)
+  };
+}
+
+/**
+ * A `pair`: malformed params, a second one while the first waits, and one on a socket that had its
+ * challenge are a strike (the first-message deadline keeps running); a full house closes 1008
+ * `pairing busy`. A phone with a usable link key gets its `challenge` (the deadline keeps running);
+ * any other `pair` clears the deadline: an adb phone under `pairing: "lan"` pairs at once; every
+ * other phone waits for the person.
+ *
+ * @param ctx - Domain context of the hub.
+ * @param conn - The pairing connection.
+ * @param device - Its device side.
+ * @param raw - The params as they arrived.
+ */
+function onPair(ctx: HubCtx, conn: AgentConn, device: DeviceConn, raw: Json | undefined): void {
+  const { state, config } = ctx;
+  const params = parsePairParams(raw);
+  const waiting = ticketOf(state, conn.conn) !== undefined || device.challenged;
+
+  // Intent: a malformed pair, or one on a socket already waiting, is a strike and nothing else.
+  if (params === undefined || waiting) {
+    strike(conn);
+    return;
+  }
+  // Intent: a full house is told at once, before the phone is challenged or the person asked.
+  if (isBusy(state)) {
+    conn.socket.close(POLICY_VIOLATION, "pairing busy");
+    return;
+  }
+
+  // Intent: a usable link key replaces the question: the deadline stays, the proof pairs.
+  const request = requestOf(params, device);
+  const challenge = challengeFor(ctx, params.key, request);
+  if (challenge !== undefined) {
+    device.challenge = challenge;
+    device.challenged = true;
+    sendJson(conn, notification("editor", "challenge", { nonce: challenge.nonce }));
+    return;
+  }
+
+  // Intent: every other pair is answered by a person (or by the wire's trust), so the deadline goes.
+  clearPairDeadline(device);
+  if (request.link === "adb" && config.pairing === "lan") confirmPairing(ctx, conn, request);
+  else enqueue(ctx, conn.conn, request);
+}
+
+/**
+ * True for the proof of a challenge: in time, well-formed, and the mac of this socket's nonce and
+ * this computer's own LAN address under the key as it is stored now (a key revoked since the
+ * challenge proves nothing). The compare is timing-safe.
+ *
+ * @param ctx - Domain context of the hub.
+ * @param challenge - The challenge.
+ * @param raw - The params as they arrived.
+ * @returns Whether the phone proved the key.
+ */
+function isProven(ctx: HubCtx, challenge: LinkChallenge, raw: Json | undefined): boolean {
+  const proof = parseProofParams(raw);
+  const lan = ctx.state.deviceListen?.lan;
+  const isLate = Date.now() >= challenge.until;
+  const isUnanswerable = proof === undefined || typeof lan !== "string";
+  if (isUnanswerable || isLate) return false;
+
+  const key = usableKey(ctx, challenge.id);
+  if (key === undefined) return false;
+  return sameToken(proof.mac, proofOf(key, linkProofText(challenge.id, challenge.nonce, lan)));
+}
+
+/**
+ * A `proof`, the answer to the socket's challenge, which it uses up. Without a challenge the socket
+ * closes 1008 `pair first`. A proof that fails is refused (`link key refused`, the cooldown); one
+ * that holds pairs the phone, unless the house filled up meanwhile (1008 `pairing busy`).
+ *
+ * @param ctx - Domain context of the hub.
+ * @param conn - The pairing connection.
+ * @param device - Its device side.
+ * @param raw - The params as they arrived.
+ */
+function onProof(ctx: HubCtx, conn: AgentConn, device: DeviceConn, raw: Json | undefined): void {
+  const { challenge } = device;
+  device.challenge = undefined;
+  if (challenge === undefined) {
+    conn.socket.close(POLICY_VIOLATION, "pair first");
+    return;
+  }
+
+  clearPairDeadline(device);
+  if (!isProven(ctx, challenge, raw)) refusePairing(ctx, conn, challenge.request, LINK_KEY_REFUSED);
+  else if (isBusy(ctx.state)) conn.socket.close(POLICY_VIOLATION, "pairing busy");
+  else confirmPairing(ctx, conn, challenge.request, true);
+}
+
+/**
+ * One message of a pairing socket (a device connection without an id): an `editor`/`pair` or the
+ * `editor`/`proof` of its challenge; anything else closes it 1008 `pair first`.
  *
  * @param ctx - Domain context of the hub.
  * @param conn - The pairing connection.
@@ -306,41 +479,11 @@ export function onPairingMessage(
   device: DeviceConn,
   message: Message
 ): void {
-  if (
-    isResponse(message) ||
-    isRequest(message) ||
-    message.channel !== "editor" ||
-    message.method !== "pair"
-  ) {
-    conn.socket.close(POLICY_VIOLATION, "pair first");
-    return;
-  }
-
-  const { state } = ctx;
-  const params = parsePairParams(message.params);
-  if (params === undefined || ticketOf(state, conn.conn) !== undefined) {
-    strike(conn);
-    return;
-  }
-  if (isBusy(state)) {
-    conn.socket.close(POLICY_VIOLATION, "pairing busy");
-    return;
-  }
-  clearPairDeadline(device);
-
-  const request: PairRequest = {
-    code: params.code,
-    model: normalizeModel(params.device.model),
-    address: device.address,
-    link: device.link,
-    // eslint-disable-next-line unicorn/no-null -- null is "not reported" on PairRequest
-    engine: params.device.engine ?? null,
-    // eslint-disable-next-line unicorn/no-null -- null is "not reported" on PairRequest
-    build: params.device.build ?? null,
-    ...(params.device.appId === undefined ? {} : { appId: params.device.appId })
-  };
-  if (request.link === "adb" && ctx.config.pairing === "lan") confirmPairing(ctx, conn, request);
-  else enqueue(ctx, conn.conn, request);
+  const note = isResponse(message) || isRequest(message) ? undefined : message;
+  const method = note?.channel === "editor" ? note.method : undefined;
+  if (method === "pair") onPair(ctx, conn, device, note?.params);
+  else if (method === "proof") onProof(ctx, conn, device, note?.params);
+  else conn.socket.close(POLICY_VIOLATION, "pair first");
 }
 
 /**

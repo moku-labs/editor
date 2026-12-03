@@ -25,6 +25,7 @@
  * | hub | deviceOrigins | ["tauri://localhost", "https://tauri.localhost", "http://tauri.localhost"] |
  * | hub | pairing | "lan": only a LAN phone is asked; an adb phone is confirmed at once |
  * | hub | pairTimeoutMs | 60000 |
+ * | hub | linkKeys | undefined: ~/.moku/link-keys |
  * | connect | adb | "adb" |
  * | connect | adbTimeoutMs | 5000 |
  * | connect | scanEveryMs | 2000 |

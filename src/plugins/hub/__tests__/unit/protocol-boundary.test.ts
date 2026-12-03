@@ -41,6 +41,7 @@ describe("hub/protocol boundary", () => {
     expect(found.map(source => source.file).toSorted()).toEqual([
       "device-link.ts",
       "index.ts",
+      "link-key.ts",
       "tools-link.ts"
     ]);
 
@@ -78,6 +79,9 @@ describe("hub/protocol boundary", () => {
       "SessionDevice",
       "DeviceLink",
       "PairParams",
+      "LinkKey",
+      "ChallengeParams",
+      "ProofParams",
       "ClientParams",
       "RunFrom",
       "StampedRunParams"

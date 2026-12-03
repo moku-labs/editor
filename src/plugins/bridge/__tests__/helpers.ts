@@ -523,7 +523,12 @@ export const CONFIG: BridgeConfig = {
 };
 
 /** The flags of a dev page: no editor address, no model, no user agent. */
-export const PAGE_FLAGS: PageFlags = { editor: undefined, model: undefined, userAgent: undefined };
+export const PAGE_FLAGS: PageFlags = {
+  editor: undefined,
+  model: undefined,
+  userAgent: undefined,
+  linkKey: undefined
+};
 
 /** The LAN address of the device tests. */
 export const LAN = "192.168.1.5:47600";

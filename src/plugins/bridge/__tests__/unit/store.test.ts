@@ -114,7 +114,9 @@ describe("start with a throwing localStorage", () => {
   it("completes, resolves the mode and connects", async () => {
     vi.useFakeTimers();
     const deps = {
-      ...createDeps({ flags: { editor: LAN, model: undefined, userAgent: undefined } }),
+      ...createDeps({
+        flags: { editor: LAN, model: undefined, userAgent: undefined, linkKey: undefined }
+      }),
       linkStorage: THROWING
     };
 

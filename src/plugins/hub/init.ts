@@ -1,10 +1,11 @@
 /**
  * @file hub plugin — the onInit body: validates path, allowOrigins, callTimeoutMs, silentAfterMs,
- * the six device-mode fields (devicePort, deviceLan, lanAddress, deviceOrigins, pairing,
- * pairTimeoutMs) and builds state.origins and state.deviceOrigins. Synchronous, so createApp fails
+ * the seven device-mode fields (devicePort, deviceLan, lanAddress, deviceOrigins, pairing,
+ * pairTimeoutMs, linkKeys) and builds state.origins and state.deviceOrigins. Synchronous, so createApp fails
  * early on a bad config. The device-mode fields fail with a TypeError (config validation).
  */
 import { isIP } from "node:net";
+import nodePath from "node:path";
 import type { HubCtx } from "./types";
 
 /**
@@ -143,6 +144,24 @@ function checkLanAddress(lanAddress: unknown): void {
 }
 
 /**
+ * Checks config.linkKeys: unset or an absolute directory (a relative one would name a folder of
+ * the game, where anybody who writes the project could put a key).
+ *
+ * @param linkKeys - The configured link-key directory.
+ * @throws {TypeError} When it is neither.
+ */
+function checkLinkKeys(linkKeys: unknown): void {
+  if (linkKeys === undefined) return;
+  if (typeof linkKeys === "string" && nodePath.isAbsolute(linkKeys)) return;
+
+  throw deviceConfigError(
+    "linkKeys",
+    linkKeys,
+    'Leave pluginConfigs.hub.linkKeys unset or pass an absolute directory, for example "/Users/me/.moku/link-keys"'
+  );
+}
+
+/**
  * Checks the device-mode fields other than deviceOrigins.
  *
  * @param config - The resolved config.
@@ -151,10 +170,11 @@ function checkLanAddress(lanAddress: unknown): void {
  * @param config.lanAddress - The LAN address, or undefined.
  * @param config.pairing - The pairing policy.
  * @param config.pairTimeoutMs - The pairing wait.
+ * @param config.linkKeys - The link-key directory, or undefined.
  * @throws {TypeError} On the first field that breaks its rule.
  */
 function checkDeviceFields(config: HubCtx["config"]): void {
-  const { devicePort, deviceLan, lanAddress, pairing, pairTimeoutMs } = config;
+  const { devicePort, deviceLan, lanAddress, pairing, pairTimeoutMs, linkKeys } = config;
   if (!Number.isInteger(devicePort) || devicePort < 0 || devicePort > MAX_PORT) {
     throw deviceConfigError(
       "devicePort",
@@ -184,6 +204,7 @@ function checkDeviceFields(config: HubCtx["config"]): void {
       `Pass an integer of at least ${MIN_PAIR_MS} ms in pluginConfigs.hub.pairTimeoutMs, for example 60000`
     );
   }
+  checkLinkKeys(linkKeys);
 }
 
 /**
@@ -296,8 +317,8 @@ function checkMs(field: string, value: unknown, example: number): void {
  *
  * @param ctx - Domain context of the hub.
  * @throws {Error} On a bad path, allowOrigins entry, callTimeoutMs or silentAfterMs.
- * @throws {TypeError} On a bad devicePort, deviceLan, lanAddress, deviceOrigins entry, pairing or
- * pairTimeoutMs.
+ * @throws {TypeError} On a bad devicePort, deviceLan, lanAddress, deviceOrigins entry, pairing,
+ * pairTimeoutMs or linkKeys.
  */
 export function validateHubConfig(ctx: HubCtx): void {
   const { path, allowOrigins, callTimeoutMs, silentAfterMs, deviceOrigins } = ctx.config;

@@ -160,6 +160,17 @@ describe("validateHubConfig: device mode (C1)", () => {
     }
   });
 
+  it("refuses a linkKeys that is not an absolute directory (bug: keys read from the game's folder)", () => {
+    for (const linkKeys of ["", "link-keys", "./link-keys", "~/.moku/link-keys"]) {
+      expect(() => init({ linkKeys })).toThrow(TypeError);
+      expect(() => init({ linkKeys })).toThrow(DEVICE_FORMAT);
+    }
+    expect(() => init(loose('{"linkKeys":5}'))).toThrow(/^\[moku-editor] hub\.linkKeys is 5\./);
+    for (const linkKeys of ["/home/me/.moku/link-keys", undefined]) {
+      expect(() => init({ linkKeys })).not.toThrow();
+    }
+  });
+
   it("refuses an IPv6 lanAddress that is not canonical lower case or carries a zone id (bug: a LAN Host that never matches)", () => {
     for (const lanAddress of ["FE80::1", "fe80::1%en0", "0:0:0:0:0:0:0:1", "2001:DB8::1"]) {
       expect(() => init({ lanAddress })).toThrow(TypeError);

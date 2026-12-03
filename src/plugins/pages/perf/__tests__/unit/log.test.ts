@@ -59,6 +59,16 @@ describe("perfSink", () => {
     ).toEqual(["  ✓ A phone linked over lan"]);
   });
 
+  it("says a phone linked by its build key, which nobody was asked about", () => {
+    const data = { id: "d-1", model: "SM-A266B", link: "lan" };
+    expect(
+      printed([
+        { level: "info", event: "hub:paired", data: { ...data, linkKey: true } },
+        { level: "info", event: "hub:paired", data: { ...data, linkKey: "yes" } }
+      ])
+    ).toEqual(["  ✓ SM-A266B linked over lan by its build key", "  ✓ SM-A266B linked over lan"]);
+  });
+
   it("drops every other info entry and every debug entry", () => {
     expect(
       printed([

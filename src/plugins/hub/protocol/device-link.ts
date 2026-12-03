@@ -1,10 +1,11 @@
 /**
  * @file Device-link wire module (hub/protocol, runtime-free): the types, constants and helpers of a
  * phone's link to the editor server — pairing, the device's perf log batches, the computer's engine
- * fingerprint, the device of a session and the bridge's link state. It imports nothing: it declares
- * its own `LinkJson`, so the only edge between the protocol modules is registry/protocol → here,
- * type-only. The agent's bridge and overlay import `../hub/protocol`, never the hub plugin.
+ * fingerprint, the device of a session and the bridge's link state. It imports nothing outside its
+ * folder (`link-key.ts`, for the id a `pair` may carry): it declares its own `LinkJson`, so the only
+ * edge between the protocol modules is registry/protocol → here, type-only. The agent's bridge and overlay import `../hub/protocol`, never the hub plugin.
  */
+import { isLinkKeyId } from "./link-key";
 
 /**
  * A JSON value on the device link: the same set of values as registry/protocol's `Json`, declared
@@ -74,6 +75,11 @@ export type PairParams = {
      */
     readonly appId?: string;
   };
+  /**
+   * The id of the build's link key (16 lower-case hex digits): the hub may answer with a
+   * `challenge` instead of asking the person. Absent in a build without one.
+   */
+  readonly key?: string;
 };
 
 /**
@@ -407,7 +413,8 @@ export function baseAppId(appId: string): string {
  * whose `device` is an object. Of the device, only the string fields model, os, engine, build and
  * appId are kept; one of them over 128 characters or with a control or bidi character (C0, DEL, C1,
  * U+202A–U+202E, U+2066–U+2069) makes the pair malformed, so every reader (the terminal's
- * question, the logs, `SessionInfo.device`) gets clean text.
+ * question, the logs, `SessionInfo.device`) gets clean text. A `key` that is not a link key's id is
+ * dropped: the pair then goes by its code.
  *
  * @param params - The notification's params as they arrived.
  * @returns The params, or undefined when they are malformed.
@@ -430,7 +437,8 @@ export function parsePairParams(params: LinkJson | undefined): PairParams | unde
     if (!isCleanText(value)) return undefined;
     device[key] = value;
   }
-  return { code, device };
+  const key = fields?.key;
+  return isLinkKeyId(key) ? { code, device, key } : { code, device };
 }
 
 /**

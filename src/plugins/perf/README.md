@@ -151,7 +151,7 @@ measured" (`null`, an absent block, a false capability), never 0.
 
 **What runs where (owner 2026-10-16).** The phone does the reading only: the frames feed, the raw timeline lines and the
 raw pass rows. Marks (`eventsOf`), pass chains and shares (`passesSummaryOf`) and the history are the tools page's,
-which keeps the agent under its bundle bound: 124 000 B gzip for the dev agent (`tests/integration/agent-bundle.test.ts`,
+which keeps the agent under its bundle bound: 127 000 B gzip for the dev agent (`tests/integration/agent-bundle.test.ts`,
 spec 10); at the raise it measured 122 121 B (dev) and 123 206 B (debug page).
 
 **The 2-minute history lives on the tools page** (`protocol/history.ts`, filled by renderView): the engine ring holds

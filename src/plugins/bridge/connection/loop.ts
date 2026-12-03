@@ -21,6 +21,7 @@ import { nextDelay } from "./backoff";
 import { credentialsOf, onUnpaired, rotateCandidate, startPairing } from "./device";
 import { fetchHello, helloOrigin, resolveHelloUrl, socketUrl } from "./hello";
 import { linkLabel, onLinked, sendBeat } from "./link";
+import { noteKeyRefused } from "./link-key";
 import { hasNetwork, hasSocket } from "./socket";
 
 export { sendBeat } from "./link";
@@ -87,8 +88,9 @@ function logLoss(deps: BridgeDeps, reason: string, retryInMs: number, restarting
 }
 
 /**
- * Forgets the socket and what lived on it: the session, every subscription, every request
- * deadline (late results are dropped) and the log batch in flight (its lines stay unsent).
+ * Forgets the socket and what lived on it: the session, the link key offered, every subscription,
+ * every request deadline (late results are dropped) and the log batch in flight (its lines stay
+ * unsent).
  *
  * @param deps - The domain deps.
  */
@@ -96,6 +98,7 @@ function dropLink(deps: BridgeDeps): void {
   const { state } = deps;
   state.socket = undefined;
   state.session = undefined;
+  state.keyOffered = false;
   dropAll(deps);
   dropInflight(state);
   dropShipping(state);
@@ -166,7 +169,8 @@ function isPairingRefused(code: number, reason: string): boolean {
 /**
  * A device-mode close the hub gave a meaning: 4401 `unpaired` on a credentialed socket drops the
  * dead credentials and dials again at once (no backoff, the streak unchanged), so the next socket
- * pairs; 1008 `pairing refused` stops retrying until `connect` asks again.
+ * pairs; 1008 `pairing refused` stops retrying until `connect` asks again. A 1008 `link key refused`
+ * is remembered for the address and retried as any other close, by the code.
  *
  * @param deps - The domain deps.
  * @param code - The close code.
@@ -192,6 +196,7 @@ function onDeviceClose(
     fail(deps, PAIRING_REFUSED, false);
     return true;
   }
+  noteKeyRefused(deps, code, reason);
   return false;
 }
 

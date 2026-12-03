@@ -15,7 +15,8 @@ with `serve`.
 Device mode (off until `listenDevices()` runs, the `moku-editor perf` command): the hub starts its
 own listeners on `127.0.0.1:<devicePort>` (a phone reaches it through `adb reverse`) and, with
 `deviceLan`, on the computer's LAN address. A game page in a native WebView connects there as
-`kind=agent role=device`, pairs with a 4-digit code, and then runs as an ordinary agent session
+`kind=agent role=device`, pairs with a 4-digit code (or, over the LAN, by its build's
+[link key](#link-key)), and then runs as an ordinary agent session
 that every tools page sees, plus `perf.lines`: batches of the device's performance log, handed on
 as the per-plugin event `hub:device`. While device mode runs, `listenLan()` / `stopLan()` turn the
 LAN listener on and off without dropping the phones by wire, and every paired phone is pinged once
@@ -29,7 +30,7 @@ and [Run stamping](#run-stamping).
 ## Configuration
 
 Set through `pluginConfigs.hub`. Checked in `onInit`; a bad value makes `createApp` throw a
-`[moku-editor] hub.<field> …` error (a `TypeError` for the six device-mode fields, in the
+`[moku-editor] hub.<field> …` error (a `TypeError` for the seven device-mode fields, in the
 two-line form `[moku-editor] hub.<field> is <value>.` and the rule with an example).
 
 | Option | Type | Default | Meaning |
@@ -44,6 +45,7 @@ two-line form `[moku-editor] hub.<field> is <value>.` and the rule with an examp
 | `deviceOrigins` | `readonly string[]` | `["tauri://localhost", "https://tauri.localhost", "http://tauri.localhost"]` | Exact Origins a device's WebView sends: scheme `tauri:`, `http:` or `https:`, a host, no path, no trailing slash, lower case. Never added to the normal listener's origins. |
 | `pairing` | `"lan" \| "always"` | `"lan"` | `"lan"`: only LAN phones are asked; an adb phone is confirmed at once. `"always"`: every phone is asked. |
 | `pairTimeoutMs` | `number` | `60000` | How long a pairing waits for the person before it is refused. Integer ≥ 1000. |
+| `linkKeys` | `string \| undefined` | `undefined` | The directory of the [link keys](#link-key), an absolute path. Unset is the contract path with the engine, `~/.moku/link-keys`. |
 
 ```ts
 createApp({ pluginConfigs: { hub: { devicePort: 47600, deviceLan: true } } });
@@ -507,11 +509,13 @@ unchanged: `role=device` there is 400 and a device Origin 403.
 ### Pairing
 
 A pairing socket's first message must be `editor`/`pair`
-`{ code, device: { model?, os?, engine?, build?, appId? } }`; anything else closes it 1008 `pair first`.
+`{ code, device: { model?, os?, engine?, build?, appId? }, key? }`; anything else closes it 1008 `pair first`
+(after a `challenge`: the `proof`, see [Link key](#link-key)).
 A pairing socket that has no valid `pair` within 5 s (`PAIR_FIRST_MS`) closes 1008 `pair first`
 too; a valid `pair` clears that deadline (then `pairTimeoutMs` governs the wait for the person). The
 code is exactly four digits (`"0421"` keeps its zero): the phone shows it, the person types it in
-the terminal. A code of another length or a second `pair` while one waits is a strike.
+the terminal. A code of another length or a second `pair` while one (or a challenge) waits is a strike. A `key`
+that is not a link key's id is ignored.
 
 The device fields are sanitized in `hub/protocol` (`parsePairParams`), so the terminal's
 question, the log lines and `SessionInfo.device` get clean text: a `model`, `os`, `engine`,
@@ -523,16 +527,80 @@ is asked. `normalizeModel` drops those characters from a model it is given (adb'
 |---|---|
 | Too many | 16 paired devices, or 4 pairings waiting: close 1008 `pairing busy` |
 | adb under `pairing: "lan"` | confirmed at once, no question |
+| LAN under `pairing: "lan"`, with the id of a usable link key | `editor`/`challenge { nonce }` instead of a question; the `proof` pairs it (`hub:paired` with `linkKey: true`). See [Link key](#link-key) |
 | Otherwise | queued; `confirm(request, signal)` is asked one ticket at a time. `PairRequest` is `{ code, model, address, link, engine, build }` (model normalized, `SM-A266B`) |
 | `true` | a record `d-` + 4 hex, a 32-byte token; the phone gets `editor`/`paired { device, token, engine }`, `hub:device { kind: "connected" }` is emitted, the engine is refreshed through files, `hub:paired { id, model, link }` is logged (never the token) |
 | `false`, a throw, a rejection | close 1008 `pairing refused` (a throw or rejection logged `hub:pair-failed`); the address cools down 10 s |
 | `pairTimeoutMs` runs out | the signal aborts, close 1008 `pairing timed out`, cooldown |
 | The socket closes while waiting | the signal aborts, a late answer pairs nothing, the next ticket is asked |
+| Wrong, late or malformed `proof`, or its key revoked meanwhile | close 1008 `link key refused` (`LINK_KEY_REFUSED`), cooldown, `hub:pair-refused` |
+| `proof` without a challenge; no `proof` before the socket's 5 s deadline | close 1008 `pair first`, no cooldown |
 
 A token reconnect is paired at open: the record follows the new connection, an older live one is
 closed 1001 `replaced` (announced `closed` with reason `replaced`, carrying the replaced
 connection's address and link and `online: false`), then `connected` is emitted. The
 log indices of the record are kept, so a resend after a reconnect is skipped.
+
+### Link key
+
+A debug build made on this computer with an explicit `--editor` (`moku-game … --debug --editor
+host:port`) links over the LAN without the code.
+
+**Contract with the engine** (neither package imports the other):
+
+| What | Value |
+|---|---|
+| Page global | `__MOKU_GAME_LINK_KEY__ = "<id>.<key>"`: the id 16 lower-case hex digits, the key 64 (256 bits) |
+| Store | directory `~/.moku/link-keys` (0700), one file `<id>.json` (0600): `{ "v": 1, "key": "<64 hex>", "until": <epoch ms, at most 14 days ahead> }` |
+| Written | by the engine, on a `--debug` build with an explicit `--editor`, never under `MOKU_NATIVE_PROFILE` `store` or `dev` |
+| Read | by the hub, at the `pair` and again at the `proof`. The hub never writes; it deletes an expired file |
+
+**Wire** (channel `editor`):
+
+| # | Direction | Message |
+|---|---|---|
+| 1 | device to hub | `pair { code, device, key: id }` |
+| 2 | hub to device | `challenge { nonce }`: 32 lower-case hex digits from `randomBytes(16)`, one per socket |
+| 3 | device to hub | `proof { mac }`: hex HMAC-SHA256 under the 32 key bytes of `linkProofText`: `moku-editor/link-key/v1`, `phone`, the id, the nonce and the address the phone dialled, joined by `\n` |
+| 4 | hub to device | `paired { device, token, engine }`, as by code |
+
+The hub computes the mac with its own LAN listen text, never with a Host or a value from the wire, and
+compares timing-safe (`sameToken`). Everything from the message to the answer is synchronous.
+
+A challenge goes only to a phone on the LAN listener under `pairing: "lan"` whose id names a usable
+key: directory and file belong to the user, no bit for group or others, no symbolic link, a regular
+file of at most 1 KiB, valid content, `now < until ≤ now + 14 days` (and 5 minutes of clock slack).
+Every other phone goes by its code as before: by wire, under `"always"`, an unknown, expired or revoked
+key, an older phone. An expired but otherwise valid file is deleted. Where the process has no user id
+(Windows) no key is usable. The challenge ends after 5 s or `pairTimeoutMs`, whichever is shorter; the
+socket's first-message deadline keeps running. 16 devices, 4 waiting pairings (`pairing busy`) are
+checked before the challenge and again at the proof.
+
+**Why a challenge and not the key itself.** The LAN socket is cleartext `ws:`. A key, or one fixed mac of
+it, could be read on the Wi-Fi and replayed for 14 days. The mac here is of a nonce made for one socket
+and of this computer's address: heard, it is worth nothing on another socket or for another computer.
+
+**Why the bridge has its own HMAC.** A page's `crypto.subtle` is asynchronous and exists only in a secure
+context. WKWebView on macOS does offer it at `tauri://`; iOS was not checked. The bridge's small
+synchronous HMAC-SHA256 (`bridge/connection/hmac.ts`) depends on neither.
+
+**Revoke.** `rm -r ~/.moku/link-keys`, or one file of it. It works at once for new links (also between a
+challenge and its proof). A phone linked already keeps its device token until device mode stops.
+
+Nothing of it is logged, emitted, recorded or reported: no key, no id, no nonce, no mac.
+
+Limits of the link key:
+
+- `ws:` is cleartext: the device token of the run is visible on the LAN as before, and an active man in
+  the middle who holds this computer's own address can relay one live link. The 14-day key never crosses
+  the network.
+- Who takes the key out of the built app can link until it expires or is revoked. It gives what any
+  paired phone has, nothing more.
+- The key proves the phone to the computer, not the computer to the phone (as the code does).
+- A link by key takes one of the 16 device slots, and no person frees one: after 16 fresh installs (or
+  an attacker who keeps cutting sockets) every phone gets `pairing busy` until device mode restarts.
+- An IPv6 or IPv4 address dialled in another spelling than the hub's own text fails the proof, and so
+  does a DNS name the phone dialled; the phone then goes by its code.
 
 ### Device messages
 
@@ -564,7 +632,7 @@ notifications. Tools requests reach it by the usual session choice (a device ses
 |---|---|---|
 | normal (`serve()`, 127.0.0.1:<game port>) | tools (`kind=tools`, `role=page`), game page (`kind=agent`) | hub token, loopback Host and Origin |
 | device, adb (127.0.0.1:<devicePort>) | tools (same rules as normal, on this port), devices (`kind=agent role=device`) | tools: hub token; device: native Origin and pairing (auto-confirmed under `pairing: "lan"`) or its device token |
-| device, LAN (<lan address>:<devicePort>) | devices only | native Origin and pairing confirmed by the person, then the device token |
+| device, LAN (<lan address>:<devicePort>) | devices only | native Origin and pairing confirmed by the person, or the build's [link key](#link-key) proven under `pairing: "lan"`; then the device token |
 
 A device token is 32 random bytes per device per device-mode run, compared timing-safe, never
 logged, never sent to tools. Pairing is rate-limited per peer address: at most 4 open pairing
@@ -593,6 +661,12 @@ bridge import it as `../hub/protocol`, never the hub plugin.
 | `DeviceLinkKind` | type | `"adb" \| "lan"` |
 | `DEVICE_UNPAIRED_CODE`, `DEVICE_UNPAIRED_REASON` | const | `4401`, `"unpaired"` |
 | `PairParams`, `PairedParams`, `PerfLinesParams`, `PerfAckParams` | type | params of `pair`, `paired`, `perf.lines`, `perf.ack` |
+| `LinkKey`, `ChallengeParams`, `ProofParams` | type | a build's link key `{ id, key }`; params of `challenge` and `proof` |
+| `LINK_KEY_REFUSED` | const | `"link key refused"`, the 1008 close reason of a failed proof |
+| `parseLinkKey(text)` | function | `"<id>.<key>"` → `{ id, key }`, or `undefined` |
+| `isLinkKeyId(value)` | function | whether a value is 16 lower-case hex digits |
+| `parseChallengeParams(params)`, `parseProofParams(params)` | function | the checked `challenge` and `proof` params, or `undefined` |
+| `linkProofText(id, nonce, address)` | function | the five lines a proof is the HMAC of |
 | `EngineInfo` | type | the computer's engine `{ id, version, dist, patch? }` |
 | `SessionDevice` | type | the device of a session |
 | `DeviceLink` | type | the bridge's link state |
@@ -638,7 +712,7 @@ Log events (`ctx.log`):
 | `hub:devices-on` | info | `port`, `lan` |
 | `hub:devices-off` | info | |
 | `hub:devices-lan` | info | `lan` (the LAN listener's address after `listenLan`, `null` after `stopLan`) |
-| `hub:paired` | info | `id`, `model`, `link` (never the token) |
+| `hub:paired` | info | `id`, `model`, `link` (never the token); `linkKey: true` when the build's link key paired it |
 | `hub:pair-refused` | info | `address`, `model` |
 | `hub:pair-failed` | warn | `error` |
 | `hub:device-unpaired` | info | `address`, `link` |
@@ -738,8 +812,9 @@ Lifecycle:
 | `device/ping.ts` | the once-a-second device ping and `latencyMs` |
 | `device/lan.ts` | `lanAddressOf`: the LAN address to bind |
 | `device/upgrade.ts` | `handleDeviceUpgrade`: the device listeners' `{path}/ws` |
-| `device/pairing.ts` | pairing: the queue, the question, confirm and refusal |
+| `device/pairing.ts` | pairing: the queue, the question, confirm and refusal, the link-key challenge and its proof |
+| `device/link-keys.ts` | `readLinkKey` (the checked read of a key file), `linkKeysDirectory`, `proofOf` |
 | `device/connections.ts` | device sockets' open (4401, token reconnect) and close |
 | `device/lines.ts` | `perf.lines`: `acceptLines`, `isLineShape`, the ack |
 | `device/records.ts` | device ids, `LinkedDevice` copies, the `hub:device` emit |
-| `protocol/` | the runtime-free wire module (`device-link.ts`, `tools-link.ts`, `index.ts`) |
+| `protocol/` | the runtime-free wire module (`device-link.ts`, `link-key.ts`, `tools-link.ts`, `index.ts`) |

@@ -355,7 +355,16 @@ function openDeviceConn(ctx: TestCtx, address: string, id?: string): void {
     session: undefined,
     bye: false,
     invalid: 0,
-    device: { link: "lan", address, id, ended: false, deadline: undefined, pingAt: undefined }
+    device: {
+      link: "lan",
+      address,
+      id,
+      ended: false,
+      deadline: undefined,
+      challenge: undefined,
+      challenged: false,
+      pingAt: undefined
+    }
   });
 }
 
