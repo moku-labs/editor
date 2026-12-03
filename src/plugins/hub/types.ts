@@ -52,6 +52,11 @@ export type HubConfig = {
   pairing: "lan" | "always";
   /** How long a pairing waits for the person before it is refused, in ms. */
   pairTimeoutMs: number;
+  /**
+   * The absolute directory of the link keys a `--debug --editor` build left on this computer;
+   * undefined is the contract path with the engine, `~/.moku/link-keys`.
+   */
+  linkKeys: string | undefined;
 };
 
 /**
@@ -239,11 +244,24 @@ export type HubWebSocketHandler = {
 };
 
 /**
+ * A link-key challenge a pairing socket waits with: the pairing it answers, the key's id, the nonce
+ * sent and the epoch ms it ends at. Never logged.
+ */
+export type LinkChallenge = {
+  readonly request: PairRequest;
+  readonly id: string;
+  readonly nonce: string;
+  readonly until: number;
+};
+
+/**
  * The device side of an agent connection that came through a device listener. `id` is set once
  * the device is paired (at once for a token upgrade). `ended` is set when the hub already announced
  * the end of this connection (it was replaced, or the LAN listener went off): its close then emits
  * nothing. `deadline` is the first-message timer of a pairing socket (`PAIR_FIRST_MS`), cleared by a
- * valid `pair` or a close. `pingAt` is the send time of the ping no pong answered yet (H4).
+ * valid `pair` or a close. `challenge` is the link-key challenge this socket has not answered yet, and
+ * `challenged` stays true after it: a socket gets one. `pingAt` is the send time of the ping no pong
+ * answered yet (H4).
  */
 export type DeviceConn = {
   readonly link: DeviceLinkKind;
@@ -251,6 +269,8 @@ export type DeviceConn = {
   id: string | undefined;
   ended: boolean;
   deadline: ReturnType<typeof setTimeout> | undefined;
+  challenge: LinkChallenge | undefined;
+  challenged: boolean;
   /** Epoch ms of the last ping, also its payload; undefined once its pong came, or before one. */
   pingAt: number | undefined;
 };

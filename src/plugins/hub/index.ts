@@ -29,7 +29,8 @@ const defaultConfig: HubConfig = {
   lanAddress: undefined,
   deviceOrigins: ["tauri://localhost", "https://tauri.localhost", "http://tauri.localhost"],
   pairing: "lan",
-  pairTimeoutMs: 60_000
+  pairTimeoutMs: 60_000,
+  linkKeys: undefined
 };
 
 /**

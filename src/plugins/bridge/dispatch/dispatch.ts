@@ -1,6 +1,7 @@
 /**
  * @file bridge plugin — dispatch of the hub's messages: the `editor`/`session` notification (with
- * the computer's engine), `editor`/`paired` and `editor`/`perf.ack` of device mode, and every game
+ * the computer's engine), `editor`/`challenge`, `editor`/`paired` and `editor`/`perf.ack` of device
+ * mode, and every game
  * request answered exactly once, within its deadline (R1, R7). A hub `run` runs with the `via` of
  * the hub's `from` stamp (`"tools"`, `"mcp"`, or `"bridge"` for a hub that does not say) and, for
  * an agent, the MCP client's name (spec 07 B1), so the registry and the recorder name who ran it.
@@ -24,6 +25,7 @@ import {
   wireError
 } from "../../registry/protocol";
 import { adoptLinkedAddress, onPaired } from "../connection/device";
+import { onChallenge } from "../connection/link-key";
 import { onAck } from "../lines";
 import { currentStatus, setStatus } from "../status";
 import type { BridgeDeps } from "../types";
@@ -240,13 +242,14 @@ const EDITOR_NOTIFICATIONS: ReadonlyMap<
   (deps: BridgeDeps, params: Json | undefined) => void
 > = new Map([
   ["session", onSession],
+  ["challenge", onChallenge],
   ["paired", onPaired],
   ["perf.ack", onAck]
 ]);
 
 /**
- * Serves a notification of the hub: `editor`/`session`, `editor`/`paired` (device mode pairing)
- * and `editor`/`perf.ack` (log shipping); every other one is ignored.
+ * Serves a notification of the hub: `editor`/`session`, `editor`/`challenge` and `editor`/`paired`
+ * (device mode pairing) and `editor`/`perf.ack` (log shipping); every other one is ignored.
  *
  * @param deps - The domain deps.
  * @param message - The notification.

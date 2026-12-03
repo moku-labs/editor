@@ -390,7 +390,7 @@ export async function listenLan(
 /**
  * Closes one LAN device connection with 1001 `lan off`. A paired one is announced `closed`
  * (`stopped`) now and its own close announces nothing more; its record stays (it may come back
- * with its token). A pairing one loses its question.
+ * with its token). A pairing one loses its question or its challenge.
  *
  * @param ctx - Domain context of the hub.
  * @param conn - The agent connection.
@@ -398,6 +398,7 @@ export async function listenLan(
  */
 function closeLanConn(ctx: HubCtx, conn: AgentConn, device: DeviceConn): void {
   clearPairDeadline(device);
+  device.challenge = undefined;
   if (device.id === undefined) {
     abortPairing(ctx, conn.conn);
   } else {
@@ -461,6 +462,7 @@ export async function teardownDevices(state: HubState): Promise<void> {
   for (const conn of state.conns.values()) {
     if (conn.kind === "agent" && conn.device !== undefined) {
       clearPairDeadline(conn.device);
+      conn.device.challenge = undefined;
       conn.socket.close(GOING_AWAY, "device mode off");
     }
   }

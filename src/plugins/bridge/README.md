@@ -12,7 +12,7 @@ It runs in one of three modes, decided at start (see [Device mode](#device-mode)
 - **Page mode**: a page the dev server served. Everything below (hello, socket, requests, taps,
   checkpoint) is page mode.
 - **Device mode**: a debug build on a phone with no dev server. It dials a computer address on the
-  hub's device listener, pairs by a code, and ships the recorder's log.
+  hub's device listener, pairs by a code or its build's link key, and ships the recorder's log.
 - **Off**: a store-signed test build. It never opens a socket; the registry, the channel and the
   overlay keep working (see [Mode and address](#mode-and-address)).
 
@@ -48,7 +48,7 @@ What it does:
     (the MCP door tool `editor_clock`). See [editor.clock](#editorclock).
 
 The token is never logged. Log lines name the hello origin and path, or the device address, never a
-query, a device id or a device token.
+query, a device id, a device token or anything of the link key.
 
 ## Configuration
 
@@ -147,8 +147,16 @@ the flag, not the mode, so a `connect()` before start cannot turn the build into
    first message (`pairDeviceOf`: `appId` is the build's, `__MOKU_GAME_APP__` = the PerfLog
    header's `app.id`, `.debug` suffix kept; left out on an engine without it, 0.15.0). The editor
    matches a phone by wire by app id + model with it, so two phones of one model are not
-   ambiguous. `bridge:status` shows `link: { mode: "connecting", address, pairing: { code } }`.
+   ambiguous. A build with a link key (`__MOKU_GAME_LINK_KEY__ = "<id>.<key>"`, read once at start; a
+   malformed one counts as none) adds `key: <id>`, unless the computer at this address refused it in
+   this page life. `bridge:status` shows `link: { mode: "connecting", address, pairing: { code } }`.
    Over adb under the hub's `pairing: "lan"` the hub confirms at once.
+   A hub that has the key answers `editor`/`challenge { nonce }`. The bridge answers it once per socket
+   with `editor`/`proof { mac }`: HMAC-SHA256 (`connection/hmac.ts`, its own, synchronous) of the text
+   of `linkProofText` with the address it dialled. It answers only in phase `pairing`, only when this
+   socket's `pair` carried the id, and only a nonce of 32 lower-case hex digits; any other challenge is
+   ignored (`bridge:challenge-ignored`). The key itself is never sent. The contract, the reasons and the
+   limits are in the hub's README, [Link key](../hub/README.md#link-key).
 4. `editor`/`paired { device, token, engine }` stores the device id and token for the address,
    remembers the address as the last one, keeps the computer's engine and runs the link step on
    the same socket.
@@ -157,6 +165,7 @@ the flag, not the mode, so a `connect()` before start cannot turn the build into
 |---|---|
 | 4401 `unpaired` on a credentialed socket (the hub does not know the token: a restarted `moku-editor perf`) | Drops the address's credentials from the store and dials again at once, without credentials: the next socket pairs. No backoff. |
 | 1008 `pairing refused` | Lost with `retryInMs: 0`, warn `bridge:pairing-refused`. No retry until `connect()` or `overlay:connect`. |
+| 1008 `link key refused` (a wrong, late or revoked key) | The usual backoff with the same code, info `bridge:link-key-refused`. The next `pair` at this address carries no key, so the person is asked. |
 | any other (1008 `pairing timed out`, 1001, 1012, a 4401 on a pairing socket) | The usual backoff; the pairing code is kept. |
 | a socket that never opened (1006: no computer, a refused upgrade) | The usual backoff; the credentials are kept. |
 
@@ -430,9 +439,10 @@ Log events:
 | `bridge:paired` | info | The computer confirmed this phone. `{ address }`. |
 | `bridge:unpaired` | info | A 4401 `unpaired` close: the credentials are dropped. `{ address }`. |
 | `bridge:pairing-refused` | warn | The person refused the pairing. `{ address }`. |
+| `bridge:link-key-refused` | info | The computer refused the build's link key: the code is asked. `{ address }`. |
 | `bridge:bad-address` | warn | An `overlay:connect` or a build address `parseAddress` refuses. `{ address }`. |
 | `bridge:lines-unacked` | warn | No `perf.ack` within `callTimeoutMs`: shipping stalls on this link. `{ address, log, from }`. |
-| `bridge:storage-failed`, `bridge:late-ack`, `bridge:bad-ack`, `bridge:paired-ignored` | debug | The link store threw (`{ step }`), an ack that ends no batch (`{ log }`), a malformed ack, a `paired` on a socket that is not pairing. |
+| `bridge:storage-failed`, `bridge:late-ack`, `bridge:bad-ack`, `bridge:paired-ignored`, `bridge:challenge-ignored` | debug | The link store threw (`{ step }`), an ack that ends no batch (`{ log }`), a malformed ack, a `paired` on a socket that is not pairing, a malformed challenge or one on a socket that offered no key. |
 | `bridge:lost` | warn, then debug | First failure of a streak at warn, the rest at debug. A close 1012 `editor restarting` (the bin's Hot reload restart) opens the streak at info instead; the reconnect is the same. `{ reason, retryInMs }`. |
 | `bridge:disabled` | error | A failure without retry. `{ reason }`. |
 | `bridge:connect-crashed`, `bridge:request-crashed` | error | An unexpected throw in the connect loop or in a request. |
@@ -448,8 +458,8 @@ Log events:
 |---|---|
 | agent to hub | `hello { manifest, caps }` (first; `manifest.restored` once after a checkpoint restore; `caps: ["run-from"]`, `HelloCaps` of `hub/protocol`), `heartbeat Heartbeat` (with `heap` in Chromium), `value { sub, value }`, `tap Tap`, `bye` (channel `game`), and the responses |
 | hub to agent | requests `manifest`, `read { id, input? }`, `watch { sub, id, input? }`, `unwatch { sub }`, `run { id, input?, from?, client? }` (channel `game`; `from` and `client` only from a hub that read `run-from`). Notification `session { id, game, open, engine? }` (channel `editor`). |
-| agent to hub, device mode | `pair PairParams` (first on a socket without credentials), `perf.lines PerfLinesParams` (channel `editor`) |
-| hub to agent, device mode | `paired PairedParams`, `perf.ack PerfAckParams` (channel `editor`) |
+| agent to hub, device mode | `pair PairParams` (first on a socket without credentials), `proof ProofParams` (the answer to a `challenge`), `perf.lines PerfLinesParams` (channel `editor`) |
+| hub to agent, device mode | `challenge ChallengeParams`, `paired PairedParams`, `perf.ack PerfAckParams` (channel `editor`) |
 
 The device-link types, `LINK_OFF` and `parseAddress` / `isLoopback` come from `../hub/protocol`
 (runtime-free), never from the hub plugin. `off` has no wire at all.

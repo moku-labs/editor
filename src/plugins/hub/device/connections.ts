@@ -88,6 +88,8 @@ export function openDevice(
     id: undefined,
     ended: false,
     deadline: undefined,
+    challenge: undefined,
+    challenged: false,
     pingAt: undefined
   };
   conn.device = device;
@@ -96,7 +98,7 @@ export function openDevice(
 }
 
 /**
- * A device connection closed: a pairing socket aborts its question; a paired one leaves its record
+ * A device connection closed: a pairing socket aborts its question or its challenge; a paired one leaves its record
  * (the phone may come back with its token) and is announced `closed` with reason `bye` after a bye
  * notification, else `lost`. A replaced connection was announced already, and a record forgotten
  * by device mode off announces nothing.
@@ -107,6 +109,7 @@ export function openDevice(
  */
 export function closeDevice(ctx: HubCtx, conn: AgentConn, device: DeviceConn): void {
   clearPairDeadline(device);
+  device.challenge = undefined;
   if (device.id === undefined) {
     abortPairing(ctx, conn.conn);
     return;

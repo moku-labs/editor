@@ -24,6 +24,7 @@ import type {
 } from "../types";
 import { DEFAULT_DEVICE_ADDRESS, MAX_REMEMBERED } from "../types";
 import { onLinked } from "./link";
+import { offeredKey } from "./link-key";
 import { forgetLink, rememberLast, rememberLink, writeRemembered } from "./pairing-store";
 
 /**
@@ -126,9 +127,9 @@ function isAbsoluteHello(hello: string): boolean {
  * @returns The mode and the normalized address (undefined in page mode and in off).
  * @example
  * ```ts
- * resolveMode({ config, flags: { editor: "127.0.0.1:47600", model: undefined, userAgent: undefined }, href: undefined, remembered });
+ * resolveMode({ config, flags: { editor: "127.0.0.1:47600", model: undefined, userAgent: undefined, linkKey: undefined }, href: undefined, remembered });
  * // { mode: "device", address: "127.0.0.1:47600" }
- * resolveMode({ config, flags: { editor: "off", model: undefined, userAgent: undefined }, href: undefined, remembered });
+ * resolveMode({ config, flags: { editor: "off", model: undefined, userAgent: undefined, linkKey: undefined }, href: undefined, remembered });
  * // { mode: "off", address: undefined }
  * ```
  */
@@ -271,8 +272,9 @@ export function credentialsOf(state: BridgeState): RememberedLink | undefined {
 
 /**
  * A socket without credentials opened: phase pairing, the code (kept across retries), `pair {
- * code, device }` as the first message, and the code published. No bridge-side deadline: the hub
- * closes the socket when nobody answers.
+ * code, device }` as the first message (with the id of the build's link key unless the computer
+ * refused it), and the code published. No bridge-side deadline: the hub closes the socket when
+ * nobody answers.
  *
  * @param deps - The domain deps.
  */
@@ -280,9 +282,12 @@ export function startPairing(deps: BridgeDeps): void {
   const { state } = deps;
   state.phase = "pairing";
   state.pairing ??= { code: newCode(deps.net.random) };
+  const key = offeredKey(deps)?.id;
+  state.keyOffered = key !== undefined;
   const pair: PairParams = {
     code: state.pairing.code,
-    device: pairDeviceOf(deps.registry.build(), deps.flags)
+    device: pairDeviceOf(deps.registry.build(), deps.flags),
+    ...(key === undefined ? {} : { key })
   };
   sendNow(deps, notification("editor", "pair", toWireValue(pair)));
   setStatus(deps, { kind: "connecting" });
@@ -352,6 +357,7 @@ export function onPaired(deps: BridgeDeps, params: Json | undefined): void {
   // engine is kept.
   state.pairing = undefined;
   state.pairNext = false;
+  state.keyOffered = false;
   state.editorEngine = textOf(params, "engine") ?? state.editorEngine;
 
   // Link: the link step runs on the same socket.

@@ -8,7 +8,7 @@ import type { Log } from "@moku-labs/common/browser";
 import type { EmitFn } from "@moku-labs/core";
 import type { AgentEvents, Require } from "../../config";
 import type { ChannelApi } from "../channel/types";
-import type { DeviceLink } from "../hub/protocol";
+import type { DeviceLink, LinkKey } from "../hub/protocol";
 import type { RecorderApi, RecorderStatusEvent } from "../recorder/types";
 import type { Changes, Json, LinkStatus, SubId } from "../registry/protocol";
 import type { RegistryApi } from "../registry/types";
@@ -160,8 +160,8 @@ export type RememberedLinks = {
 };
 
 /**
- * What the bridge reads from the page besides the registry: the build's editor address and the
- * device.
+ * What the bridge reads from the page besides the registry: the build's editor address and link key,
+ * and the device.
  */
 export type PageFlags = {
   /** `__MOKU_GAME_EDITOR__` when a non-empty string: a computer address, or `LINK_OFF`. */
@@ -170,6 +170,8 @@ export type PageFlags = {
   readonly model: string | undefined;
   /** `navigator.userAgent`. */
   readonly userAgent: string | undefined;
+  /** `__MOKU_GAME_LINK_KEY__` (a debug build made with `--editor`) when well-formed. Never logged. */
+  readonly linkKey: LinkKey | undefined;
 };
 
 /**
@@ -349,6 +351,10 @@ export type BridgeState = {
   pairing: { readonly code: string } | undefined;
   /** Device mode: the next attempt goes without credentials (set by a 4401 `unpaired` close). */
   pairNext: boolean;
+  /** Device mode: this socket's `pair` carried the link key's id and no challenge was answered yet. */
+  keyOffered: boolean;
+  /** Device mode: the addresses whose computer refused the build's link key in this page life. */
+  keyRefused: Set<string>;
   /** The computer's engine fingerprint from the last `session` or `paired` notification. */
   editorEngine: string | undefined;
   /** Epoch ms of the last sign of the computer (a message, or a heartbeat the OS took). */

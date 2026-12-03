@@ -1,9 +1,10 @@
 /**
  * @file bridge plugin — the page probe of device mode (pure): the build's editor address, the
- * native shell's device model and the user agent (`readFlags`), and what the phone tells the
+ * native shell's device model, the user agent and the build's link key (`readFlags`), and what the phone tells the
  * computer about itself in `pair` (`pairDeviceOf`).
  */
 import type { PairParams } from "../hub/protocol";
+import { parseLinkKey } from "../hub/protocol";
 import type { BuildInfo } from "../registry/protocol";
 import type { PageFlags } from "./types";
 
@@ -12,6 +13,7 @@ import type { PageFlags } from "./types";
  */
 type FlagScope = {
   readonly __MOKU_GAME_EDITOR__?: unknown;
+  readonly __MOKU_GAME_LINK_KEY__?: unknown;
   readonly __MOKU_NATIVE__?: unknown;
   readonly navigator?: { readonly userAgent?: unknown };
 };
@@ -62,8 +64,9 @@ function shellModel(shell: unknown): string | undefined {
 
 /**
  * Reads the page flags once: `__MOKU_GAME_EDITOR__` (a debug build's computer address, or "off"
- * in a store-signed test build), the native shell's model and `navigator.userAgent`. Every read is
- * guarded: a missing or odd value reads as undefined.
+ * in a store-signed test build), the native shell's model, `navigator.userAgent` and
+ * `__MOKU_GAME_LINK_KEY__` (`<id>.<key>`). Every read is guarded: a missing or odd value reads as
+ * undefined.
  *
  * @param scope - The page scope (`globalThis`).
  * @returns The flags.
@@ -76,7 +79,8 @@ export function readFlags(scope: FlagScope): PageFlags {
   return {
     editor: filled(scope.__MOKU_GAME_EDITOR__),
     model: shellModel(scope.__MOKU_NATIVE__),
-    userAgent: filled(scope.navigator?.userAgent)
+    userAgent: filled(scope.navigator?.userAgent),
+    linkKey: parseLinkKey(scope.__MOKU_GAME_LINK_KEY__)
   };
 }
 
@@ -125,7 +129,7 @@ function osOf(userAgent: string): string | undefined {
  * @returns The `device` of PairParams.
  * @example
  * ```ts
- * pairDeviceOf({ profile: "read", engine: "0.14.12+9c41e0" }, { editor: undefined, model: "Pixel 9", userAgent: undefined });
+ * pairDeviceOf({ profile: "read", engine: "0.14.12+9c41e0" }, { editor: undefined, model: "Pixel 9", userAgent: undefined, linkKey: undefined });
  * // { engine: "0.14.12+9c41e0", model: "Pixel 9" }
  * ```
  */

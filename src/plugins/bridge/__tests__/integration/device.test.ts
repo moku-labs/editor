@@ -1,5 +1,5 @@
 /* eslint-disable unicorn/no-null -- localStorage answers null for a missing key */
-import { mkdtemp, rm } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path/posix";
 import type { LogEntry } from "@moku-labs/common/browser";
@@ -88,6 +88,10 @@ const REPAIR_BOUND_MS = 6000;
 const ENGINE = "0.14.12+9c41e0";
 const BUILD = "debug-20261014T160000Z";
 
+/** The link key of the debug build (the engine's contract: id, dot, key). */
+const KEY_ID = "0123456789abcdef";
+const KEY = "5f".repeat(32);
+
 /** One socket the phone opened: what it sent and how it closed itself. */
 type PhoneSocket = {
   readonly url: string;
@@ -168,13 +172,22 @@ async function sleep(ms: number): Promise<void> {
  * @param options - The hub's pairing rule and the person at the terminal.
  * @param options.pairing - "lan" confirms an adb phone at once; "always" asks.
  * @param options.confirm - The person's answer.
- * @returns The editor and its adb address.
+ * @param options.linkKeys - The link-key directory; with it the computer listens on its LAN address
+ *   too (`[::1]`).
+ * @returns The editor, its adb address and its LAN address.
  */
-async function startComputer(options: { pairing?: "lan" | "always"; confirm?: PairConfirm } = {}) {
+async function startComputer(
+  options: { pairing?: "lan" | "always"; confirm?: PairConfirm; linkKeys?: string } = {}
+) {
+  const { linkKeys } = options;
   const editor = computerCore.createApp({
     pluginConfigs: {
       files: { root: base, project: false },
-      hub: { devicePort: 0, pairing: options.pairing ?? "lan" }
+      hub: {
+        devicePort: 0,
+        pairing: options.pairing ?? "lan",
+        ...(linkKeys === undefined ? {} : { deviceLan: true, lanAddress: "::1", linkKeys })
+      }
     }
   });
   editor.log.clearSinks();
@@ -183,7 +196,7 @@ async function startComputer(options: { pairing?: "lan" | "always"; confirm?: Pa
   const listen = await editor.hub.listenDevices({
     confirm: options.confirm ?? (async () => false)
   });
-  return { editor, address: listen.adb };
+  return { editor, address: listen.adb, lan: listen.lan ?? "" };
 }
 
 /**
@@ -215,6 +228,20 @@ async function startPhone(address: string, retryMs = 100) {
   await app.start();
   stops.push(() => app.stop());
   return { app, monitor };
+}
+
+/**
+ * A key directory as the engine leaves it (0700, the file 0600), inside the test's own folder.
+ *
+ * @returns Its path.
+ */
+async function keyDirectory(): Promise<string> {
+  const directory = join(base, "link-keys");
+  await mkdir(directory, { mode: 0o700 });
+  await chmod(directory, 0o700);
+  const text = JSON.stringify({ v: 1, key: KEY, until: Date.now() + 60_000 });
+  await writeFile(join(directory, `${KEY_ID}.json`), text, { mode: 0o600 });
+  return directory;
 }
 
 /**
@@ -365,6 +392,45 @@ describe("bridge device mode against the hub's device listener", { timeout: 15_0
     );
     expect(logs.some(entry => entry.event === "bridge:unpaired")).toBe(true);
     expect(JSON.stringify(logs)).not.toContain("x".repeat(43));
+  });
+
+  it("links a build's phone over the LAN by its key, without a question, also after the computer restarted", async () => {
+    const linkKeys = await keyDirectory();
+    vi.stubGlobal("__MOKU_GAME_LINK_KEY__", `${KEY_ID}.${KEY}`);
+    const confirm = vi.fn<PairConfirm>(async () => false);
+    const first = await startComputer({ confirm, linkKeys });
+
+    const { app } = await startPhone(first.lan);
+    await waitFor(() => app.bridge.session());
+    expect(first.editor.hub.devices()).toMatchObject([{ link: "lan", online: true }]);
+    expect(sentBy(sockets[0]).map(message => message.method)).toEqual(
+      expect.arrayContaining(["pair", "proof", "hello"])
+    );
+
+    const second = await startComputer({ confirm, linkKeys });
+    app.bridge.connect(second.lan);
+    await waitFor(() => (second.editor.hub.devices()[0]?.online === true ? true : undefined));
+
+    expect(confirm).not.toHaveBeenCalled();
+    for (const secret of [KEY_ID, KEY]) {
+      expect(JSON.stringify([logs, statuses, deviceEvents])).not.toContain(secret);
+    }
+    expect(sockets.flatMap(socket => socket.sent).join("")).not.toContain(KEY);
+  });
+
+  it("falls back to the code when the computer does not have the key", async () => {
+    const linkKeys = await keyDirectory();
+    await rm(join(linkKeys, `${KEY_ID}.json`));
+    vi.stubGlobal("__MOKU_GAME_LINK_KEY__", `${KEY_ID}.${KEY}`);
+    const confirm = vi.fn<PairConfirm>(async () => true);
+    const { editor, lan } = await startComputer({ confirm, linkKeys });
+
+    const { app } = await startPhone(lan);
+    await waitFor(() => app.bridge.session());
+
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(editor.hub.devices()).toMatchObject([{ link: "lan", online: true }]);
+    expect(sentBy(sockets[0]).some(message => message.method === "proof")).toBe(false);
   });
 
   it("ships the recorder's log: every line reaches the hub exactly once across a forced close", async () => {

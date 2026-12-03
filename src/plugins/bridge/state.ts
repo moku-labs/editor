@@ -33,6 +33,8 @@ export function createBridgeState(_ctx: { readonly config: Readonly<BridgeConfig
     candidate: 0,
     pairing: undefined,
     pairNext: false,
+    keyOffered: false,
+    keyRefused: new Set(),
     editorEngine: undefined,
     seenAt: undefined,
     seenEmittedAt: 0,

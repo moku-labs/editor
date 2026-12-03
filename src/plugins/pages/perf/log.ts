@@ -76,7 +76,8 @@ function part(lead: string, value: unknown, tail = ""): string {
  */
 const SENTENCES: Readonly<Record<string, (ui: BrandConsole, data: Fields) => void>> = {
   "hub:paired": (ui, data) => {
-    ui.check(true, `${phoneOf(data.model)} linked${part(" over ", data.link)}`);
+    const how = data.linkKey === true ? " by its build key" : "";
+    ui.check(true, `${phoneOf(data.model)} linked${part(" over ", data.link)}${how}`);
   },
   "hub:pair-refused": (ui, data) => {
     ui.check(false, `${phoneOf(data.model)}${part(" at ", data.address)} was refused`);
