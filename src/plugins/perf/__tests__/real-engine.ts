@@ -1,6 +1,7 @@
 import { createApp as createGame, defineGame, screen, type } from "@moku-labs/game";
 import { fakeClock, memory } from "@moku-labs/game/testing";
 import { expect, vi } from "vitest";
+import { silentPixi } from "../../../../tests/fixtures/silent-pixi";
 import { agentCoreConfig, createAgentCore } from "../../../config";
 import { registryPlugin } from "../../registry";
 import type { GameLike } from "../../registry/types";
@@ -21,17 +22,6 @@ type Tree = Record<string, never>;
 
 /** A Pixi runner or signal the engine adds a listener to and removes it from; it never fires. */
 const silentRunner = { add: (): void => undefined, remove: (): void => undefined };
-
-/**
- * What the engine reads from a Pixi module besides the application: the extension registry its
- * shape pipe goes into, and the texture pool its sample sums. The stand-in draws nothing, so both
- * stay empty.
- */
-const silentModule = {
-  TexturePool: { _buckets: new Map<number, readonly object[]>() },
-  ExtensionType: { WebGLPipes: "webgl-pipes", WebGPUPipes: "webgpu-pipes" },
-  extensions: { add: (): void => undefined, remove: (): void => undefined }
-};
 
 /**
  * A Pixi application with what the engine's host, render and sample call: init, a webgl renderer
@@ -115,7 +105,7 @@ function createRealGame(options: RealGameOptions) {
         ...(options.backend === "webgpu"
           ? { preference: "webgpu" as const, loadPixi: async () => countedGpuPixi() as never }
           : {
-              loadPixi: async () => ({ ...silentModule, Application: StandInApplication }) as never
+              loadPixi: async () => ({ ...silentPixi, Application: StandInApplication }) as never
             })
       }
     }

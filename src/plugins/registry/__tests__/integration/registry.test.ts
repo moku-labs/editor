@@ -1,5 +1,5 @@
 /* eslint-disable unicorn/no-null -- null is the wire value for "no input" and JSON null */
-import { defineCommand } from "@moku-labs/game/control";
+import { commands, defineCommand } from "@moku-labs/game/control";
 import { defineSource, read, sources } from "@moku-labs/game/inspect";
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { agentCoreConfig, createAgentCore, createAgentPlugin } from "../../../../config";
@@ -72,8 +72,8 @@ describe("registry integration", () => {
 
     const manifest = app.registry.manifest();
     expect(manifest.game).toBe("tiny-game 0.0.0");
-    expect(manifest.sources).toHaveLength(24);
-    expect(manifest.commands).toHaveLength(24);
+    expect(manifest.sources).toHaveLength(Object.values(sources).length + 1);
+    expect(manifest.commands).toHaveLength(Object.values(commands).length + 1);
     expect(manifest.sources.at(-1)?.id).toBe("tiny.coins");
     expect(manifest.commands.at(-1)?.id).toBe("tiny.addCoins");
 
@@ -231,7 +231,7 @@ describe("registry types", () => {
     });
 
     expectTypeOf(app.probe.registry).returns.toEqualTypeOf<RegistryApi>();
-    expect(app.probe.registry().manifest().sources).toHaveLength(23);
+    expect(app.probe.registry().manifest()).toBe(app.registry.manifest());
   });
 });
 
