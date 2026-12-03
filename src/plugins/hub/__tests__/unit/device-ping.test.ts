@@ -1,8 +1,9 @@
+/* eslint-disable sonarjs/no-hardcoded-ip -- the LAN phone address is the case under test */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { teardownDevices } from "../../device/listen";
 import { devicesOf } from "../../device/records";
 import type { DeviceHarness, FakeSocket } from "../helpers";
-import { createDeviceHarness, pairAdb } from "../helpers";
+import { createDeviceHarness, pairAdb, pairOf } from "../helpers";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Device link latency (spec 11 § 5.1 H4): every paired device connection is
@@ -74,6 +75,34 @@ describe("device ping", () => {
     pong(harness, socket, "");
     pong(harness, socket, socket.pings[1]);
     expect(latencyOf(harness)).toBe(9);
+  });
+
+  it("closes a connection silent for 60 s, and keeps one that answers (bug F280: the pings keep Bun's idle timeout from firing, so a phone cut dead stays online)", async () => {
+    const harness = await createDeviceHarness();
+    const { socket: dead } = pairAdb(harness);
+    const { socket: alive } = pairAdb(harness);
+
+    for (let second = 1; second < 60; second += 1) {
+      await vi.advanceTimersByTimeAsync(1000);
+      pong(harness, alive, "");
+    }
+    expect(dead.closes).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(dead.closes).toEqual([{ code: 1001, reason: "silent" }]);
+    expect(alive.closes).toEqual([]);
+  });
+
+  it("counts the silence of a phone that waited for its answer from the pairing", async () => {
+    const harness = await createDeviceHarness();
+    const socket = harness.device({ link: "lan", address: "192.168.1.23" });
+    harness.send(socket, pairOf());
+    await vi.advanceTimersByTimeAsync(59_500);
+    harness.asked[0]?.answer.resolve(true);
+
+    await vi.advanceTimersByTimeAsync(2000);
+
+    expect(socket.closes).toEqual([]);
   });
 
   it("clears the ping interval in teardownDevices (bug: a ping interval keeping a stopped hub alive)", async () => {

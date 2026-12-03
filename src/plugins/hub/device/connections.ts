@@ -10,7 +10,7 @@ import { refreshAndPublish } from "../engine";
 import { DEVICE_UNPAIRED_CODE, DEVICE_UNPAIRED_REASON } from "../protocol";
 import type { AgentConn, DeviceConn, HubCtx, HubSocket, HubSocketData } from "../types";
 import { abortPairing, armPairDeadline, clearPairDeadline } from "./pairing";
-import { emitDevice, linkedDevice } from "./records";
+import { emitDevice, linkedDevice, touchRecord } from "./records";
 
 /**
  * Close code of a server-side end (a replaced connection).
@@ -60,6 +60,7 @@ function reconnect(ctx: HubCtx, conn: AgentConn, device: DeviceConn, id: string)
   record.conn = conn.conn;
   record.address = device.address;
   record.link = device.link;
+  touchRecord(state, record);
   if (older?.kind === "agent" && older.device !== undefined) {
     older.device.ended = true;
     emitDevice(ctx, { kind: "closed", device: replaced, reason: "replaced" });
@@ -90,7 +91,8 @@ export function openDevice(
     deadline: undefined,
     challenge: undefined,
     challenged: false,
-    pingAt: undefined
+    pingAt: undefined,
+    heardAt: Date.now()
   };
   conn.device = device;
   if (data.id === undefined) armPairDeadline(conn, device);

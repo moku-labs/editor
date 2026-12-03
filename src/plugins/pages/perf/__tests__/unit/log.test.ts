@@ -69,6 +69,19 @@ describe("perfSink", () => {
     ).toEqual(["  ✓ SM-A266B linked over lan by its build key", "  ✓ SM-A266B linked over lan"]);
   });
 
+  it("says why a phone was refused a slot (F280)", () => {
+    const data = { address: "127.0.0.1", model: "SM-A266B" };
+    expect(
+      printed([
+        { level: "info", event: "hub:pair-busy", data: { ...data, reason: "devices", max: 16 } },
+        { level: "info", event: "hub:pair-busy", data: { ...data, reason: "waiting", max: 4 } }
+      ])
+    ).toEqual([
+      "  ✗ SM-A266B at 127.0.0.1 was refused: all 16 phone slots are connected, it keeps trying",
+      "  ✗ SM-A266B at 127.0.0.1 was refused: 4 phones wait for an answer here, it keeps trying"
+    ]);
+  });
+
   it("drops every other info entry and every debug entry", () => {
     expect(
       printed([
@@ -105,11 +118,12 @@ describe("perfSink hardening (I5, I9)", () => {
     const lines = printed([
       { level: "info", event: "hub:paired", data: { model: "SM-A266B" } },
       { level: "info", event: "hub:pair-refused", data: {} },
+      { level: "info", event: "hub:pair-busy", data: {} },
       { level: "info", event: "collector:reversed", data: {} },
       { level: "info", event: "collector:adb-missing" },
       { level: "info", event: "collector:adb-ambiguous", data: {} }
     ]);
-    expect(lines).toHaveLength(5);
+    expect(lines).toHaveLength(6);
     for (const line of lines) expect(line).not.toContain("undefined");
   });
 });

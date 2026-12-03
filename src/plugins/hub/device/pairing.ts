@@ -34,7 +34,15 @@ import type {
   PairTicket
 } from "../types";
 import { linkKeysDirectory, proofOf, readLinkKey } from "./link-keys";
-import { deviceIdFrom, emitDevice, linkedDevice } from "./records";
+import {
+  deviceIdFrom,
+  emitDevice,
+  hasRoom,
+  linkedDevice,
+  MAX_DEVICES,
+  makeRoom,
+  touchRecord
+} from "./records";
 
 /**
  * How long an address that was refused cannot pair again, in ms.
@@ -42,14 +50,14 @@ import { deviceIdFrom, emitDevice, linkedDevice } from "./records";
 export const PAIR_COOLDOWN_MS = 10_000;
 
 /**
- * The most paired devices of one device-mode run.
- */
-export const MAX_DEVICES = 16;
-
-/**
  * The most pairings waiting for the person at once (the one asked included).
  */
 export const MAX_WAITING = 4;
+
+/**
+ * The least time between two `hub:pair-busy` log lines, in ms: a refused phone dials again and again.
+ */
+const BUSY_LOG_MS = 30_000;
 
 /**
  * How long a pairing socket may stay open without a valid `pair`, in ms; then it closes 1008
@@ -62,6 +70,11 @@ export const PAIR_FIRST_MS = 5000;
  * upgrade over it is answered 429 (check `cooldown`).
  */
 export const MAX_PAIRING_SOCKETS = 4;
+
+/**
+ * What is full when a pairing is refused `pairing busy`.
+ */
+type BusyReason = "devices" | "waiting";
 
 /**
  * Policy-violation close code.
@@ -151,10 +164,47 @@ export function pairingSocketsOf(state: HubState, address: string): number {
 }
 
 /**
+ * Why a new pairing is refused `pairing busy`: MAX_DEVICES phones are connected, or MAX_WAITING
+ * pairings wait for the person. A phone that is away holds no slot against a new one.
+ *
+ * @param state - Hub state.
+ * @returns The reason, or undefined when the pairing may go on.
+ */
+function busyReason(state: HubState): BusyReason | undefined {
+  const { pairing } = state;
+  const waiting = pairing.queue.length + (pairing.asking === undefined ? 0 : 1);
+  if (!hasRoom(state)) return "devices";
+
+  return waiting >= MAX_WAITING ? "waiting" : undefined;
+}
+
+/**
+ * Refuses a pairing for want of room: the socket closes 1008 `pairing busy`, without a cooldown.
+ * Logged `hub:pair-busy` at most once in BUSY_LOG_MS.
+ *
+ * @param ctx - Domain context of the hub.
+ * @param conn - The pairing connection.
+ * @param request - What the phone sent.
+ * @param reason - What is full.
+ */
+function refuseBusy(ctx: HubCtx, conn: AgentConn, request: PairRequest, reason: BusyReason): void {
+  const { pairing } = ctx.state;
+  const now = Date.now();
+  if (pairing.busyLoggedAt === undefined || now - pairing.busyLoggedAt >= BUSY_LOG_MS) {
+    pairing.busyLoggedAt = now;
+    const { address, model } = request;
+    const max = reason === "devices" ? MAX_DEVICES : MAX_WAITING;
+    ctx.log.info("hub:pair-busy", { address, model, reason, max });
+  }
+  conn.socket.close(POLICY_VIOLATION, "pairing busy");
+}
+
+/**
  * Pairs a phone: a device record with a fresh id and token, the connection becomes paired, the
  * phone gets `paired { device, token, engine }`, `connected` is emitted and the computer's engine
  * is refreshed through files. Logged `hub:paired` without the token, with `linkKey: true` when the
- * build's key paired it.
+ * build's key paired it. With all slots taken, a phone that is away gives its slot up; with all of
+ * them connected the pairing is refused busy.
  *
  * @param ctx - Domain context of the hub.
  * @param conn - The pairing connection.
@@ -163,6 +213,11 @@ export function pairingSocketsOf(state: HubState, address: string): number {
  */
 function confirmPairing(ctx: HubCtx, conn: AgentConn, request: PairRequest, byKey = false): void {
   const { state } = ctx;
+  if (!makeRoom(ctx)) {
+    refuseBusy(ctx, conn, request, "devices");
+    return;
+  }
+
   const id = deviceIdFrom(state.devices);
   const token = newToken();
   const record: DeviceRecord = {
@@ -180,8 +235,12 @@ function confirmPairing(ctx: HubCtx, conn: AgentConn, request: PairRequest, byKe
     // eslint-disable-next-line unicorn/no-null -- null is "no pong yet" on LinkedDevice.latencyMs
     latencyMs: null
   };
-  state.devices.set(id, record);
-  if (conn.device !== undefined) conn.device.id = id;
+  touchRecord(state, record);
+  if (conn.device !== undefined) {
+    conn.device.id = id;
+    // Only a paired connection is pinged: the silence counts from here, not from the open.
+    conn.device.heardAt = record.pairedAt;
+  }
 
   const engine = state.engineId ?? UNKNOWN_ENGINE;
   sendJson(conn, notification("editor", "paired", { device: id, token, engine }));
@@ -300,19 +359,6 @@ function enqueue(ctx: HubCtx, conn: number, request: PairRequest): void {
 }
 
 /**
- * True for a full house: 16 paired devices, or 4 pairings waiting for the person.
- *
- * @param state - Hub state.
- * @returns Whether a new pairing is refused `pairing busy`.
- */
-function isBusy(state: HubState): boolean {
-  const { pairing } = state;
-  const waiting = pairing.queue.length + (pairing.asking === undefined ? 0 : 1);
-
-  return state.devices.size >= MAX_DEVICES || waiting >= MAX_WAITING;
-}
-
-/**
  * The pairing as the person is asked about it, from what the phone sent.
  *
  * @param params - The checked `pair` params.
@@ -397,13 +443,14 @@ function onPair(ctx: HubCtx, conn: AgentConn, device: DeviceConn, raw: Json | un
     return;
   }
   // Intent: a full house is told at once, before the phone is challenged or the person asked.
-  if (isBusy(state)) {
-    conn.socket.close(POLICY_VIOLATION, "pairing busy");
+  const request = requestOf(params, device);
+  const busy = busyReason(state);
+  if (busy !== undefined) {
+    refuseBusy(ctx, conn, request, busy);
     return;
   }
 
   // Intent: a usable link key replaces the question: the deadline stays, the proof pairs.
-  const request = requestOf(params, device);
   const challenge = challengeFor(ctx, params.key, request);
   if (challenge !== undefined) {
     device.challenge = challenge;
@@ -459,9 +506,14 @@ function onProof(ctx: HubCtx, conn: AgentConn, device: DeviceConn, raw: Json | u
   }
 
   clearPairDeadline(device);
-  if (!isProven(ctx, challenge, raw)) refusePairing(ctx, conn, challenge.request, LINK_KEY_REFUSED);
-  else if (isBusy(ctx.state)) conn.socket.close(POLICY_VIOLATION, "pairing busy");
-  else confirmPairing(ctx, conn, challenge.request, true);
+  if (!isProven(ctx, challenge, raw)) {
+    refusePairing(ctx, conn, challenge.request, LINK_KEY_REFUSED);
+    return;
+  }
+
+  const busy = busyReason(ctx.state);
+  if (busy === undefined) confirmPairing(ctx, conn, challenge.request, true);
+  else refuseBusy(ctx, conn, challenge.request, busy);
 }
 
 /**

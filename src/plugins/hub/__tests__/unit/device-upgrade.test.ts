@@ -363,7 +363,8 @@ function openDeviceConn(ctx: TestCtx, address: string, id?: string): void {
       deadline: undefined,
       challenge: undefined,
       challenged: false,
-      pingAt: undefined
+      pingAt: undefined,
+      heardAt: expect.any(Number)
     }
   });
 }

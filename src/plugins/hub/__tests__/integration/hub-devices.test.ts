@@ -116,6 +116,33 @@ afterEach(async () => {
   await rm(base, { recursive: true, force: true });
 });
 
+describe("a measure of many launches (F280)", () => {
+  it("takes thirty launches of two apps, each cut dead, a save import wiping the token every other one", async () => {
+    const { editor, listen } = await startDevices();
+
+    let credentials: { device: string; token: string } | undefined;
+    for (let launch = 0; launch < 60; launch += 1) {
+      const wiped = launch % 2 === 1;
+      const phone = keep(await connectDevice(listen.adb, wiped ? undefined : credentials));
+      if (wiped || credentials === undefined) {
+        const appId = `studio.kitto.memorymissing.${launch % 4 === 1 ? "p215" : "a215"}.debug`;
+        const device = { model: "sm a266b", engine: "0.14.12+9c41e0", appId };
+        phone.send(notification("editor", "pair", { code: "4821", device }));
+        const paired = paramsOf(await phone.next(isNote("editor", "paired")));
+        credentials = { device: String(paired?.device), token: String(paired?.token) };
+      }
+      phone.send(batch(0, 1));
+      await phone.next(isNote("editor", "perf.ack"));
+      // Bun's terminate(): no close frame, as a force-stop leaves it.
+      Reflect.apply(Reflect.get(phone.socket, "terminate"), phone.socket, []);
+    }
+
+    const lines = events.filter(event => event.kind === "lines");
+    expect(lines.length).toBeGreaterThanOrEqual(31);
+    expect(editor.hub.devices().length).toBeLessThanOrEqual(16);
+  }, 20_000);
+});
+
 describe("hub device mode over real sockets", () => {
   it("pairs a phone over adb, takes its log, shows its session to tools, and stops cleanly", async () => {
     const { editor, listen } = await startDevices();

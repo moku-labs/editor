@@ -525,7 +525,8 @@ is asked. `normalizeModel` drops those characters from a model it is given (adb'
 
 | Step | Rule |
 |---|---|
-| Too many | 16 paired devices, or 4 pairings waiting: close 1008 `pairing busy` |
+| Too many | 16 devices connected, or 4 pairings waiting: close 1008 `pairing busy`, logged `hub:pair-busy { address, model, reason, max }` at most once in 30 s |
+| 16 records, some away | the new phone, once confirmed, takes the slot of one that is away: a phone by wire first (it pairs again without a question), then a LAN phone, the one that linked longest ago first. The forgotten phone gets 4401 and pairs again |
 | adb under `pairing: "lan"` | confirmed at once, no question |
 | LAN under `pairing: "lan"`, with the id of a usable link key | `editor`/`challenge { nonce }` instead of a question; the `proof` pairs it (`hub:paired` with `linkKey: true`). See [Link key](#link-key) |
 | Otherwise | queued; `confirm(request, signal)` is asked one ticket at a time. `PairRequest` is `{ code, model, address, link, engine, build }` (model normalized, `SM-A266B`) |
@@ -540,6 +541,9 @@ A token reconnect is paired at open: the record follows the new connection, an o
 closed 1001 `replaced` (announced `closed` with reason `replaced`, carrying the replaced
 connection's address and link and `online: false`), then `connected` is emitted. The
 log indices of the record are kept, so a resend after a reconnect is skipped.
+
+A paired connection that answers no ping for 60 s is closed 1001 `silent`: the once-a-second pings keep
+Bun's idle timeout from firing, so a phone cut dead without a close would hold its slot for good.
 
 ### Link key
 
@@ -573,7 +577,7 @@ file of at most 1 KiB, valid content, `now < until ≤ now + 14 days` (and 5 min
 Every other phone goes by its code as before: by wire, under `"always"`, an unknown, expired or revoked
 key, an older phone. An expired but otherwise valid file is deleted. Where the process has no user id
 (Windows) no key is usable. The challenge ends after 5 s or `pairTimeoutMs`, whichever is shorter; the
-socket's first-message deadline keeps running. 16 devices, 4 waiting pairings (`pairing busy`) are
+socket's first-message deadline keeps running. 16 connected devices, 4 waiting pairings (`pairing busy`) are
 checked before the challenge and again at the proof.
 
 **Why a challenge and not the key itself.** The LAN socket is cleartext `ws:`. A key, or one fixed mac of
@@ -597,8 +601,8 @@ Limits of the link key:
 - Who takes the key out of the built app can link until it expires or is revoked. It gives what any
   paired phone has, nothing more.
 - The key proves the phone to the computer, not the computer to the phone (as the code does).
-- A link by key takes one of the 16 device slots, and no person frees one: after 16 fresh installs (or
-  an attacker who keeps cutting sockets) every phone gets `pairing busy` until device mode restarts.
+- A link by key takes one of the 16 device slots. A phone that left gives its slot up to the next one,
+  so whoever holds a key can make phones that are away pair again, never a connected one.
 - An IPv6 or IPv4 address dialled in another spelling than the hub's own text fails the proof, and so
   does a DNS name the phone dialled; the phone then goes by its code.
 
@@ -714,6 +718,8 @@ Log events (`ctx.log`):
 | `hub:devices-lan` | info | `lan` (the LAN listener's address after `listenLan`, `null` after `stopLan`) |
 | `hub:paired` | info | `id`, `model`, `link` (never the token); `linkKey: true` when the build's link key paired it |
 | `hub:pair-refused` | info | `address`, `model` |
+| `hub:pair-busy` | info | `address`, `model`, `reason` (`devices` or `waiting`), `max`; at most once in 30 s |
+| `hub:device-forgotten` | debug | `id`, `model`, `link` (an away phone whose slot a new one took) |
 | `hub:pair-failed` | warn | `error` |
 | `hub:device-unpaired` | info | `address`, `link` |
 | `hub:engine-refresh-failed` | debug | `error` |

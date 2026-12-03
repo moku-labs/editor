@@ -9,6 +9,11 @@ import { emitLogged } from "../routing/sessions";
 import type { DeviceRecord, HubCtx, HubDeviceEvent, HubState, LinkedDevice } from "../types";
 
 /**
+ * The most paired devices of one device-mode run.
+ */
+export const MAX_DEVICES = 16;
+
+/**
  * Four random hex digits.
  *
  * @returns e.g. "7f3a".
@@ -36,6 +41,60 @@ export function deviceIdFrom(
   while (taken.has(id)) id = `d-${nextHex()}`;
 
   return id;
+}
+
+/**
+ * Marks a record as the newest linked: the records iterate by their last link, oldest first.
+ *
+ * @param state - Hub state.
+ * @param record - The record, new or linking again.
+ */
+export function touchRecord(state: HubState, record: DeviceRecord): void {
+  state.devices.delete(record.id);
+  state.devices.set(record.id, record);
+}
+
+/**
+ * The record a new phone may take the slot of when all MAX_DEVICES are taken: never a connected one;
+ * a phone by wire first (it pairs again without a question), then a LAN phone; the one that linked
+ * longest ago.
+ *
+ * @param state - Hub state.
+ * @returns The record, or undefined when every phone is connected.
+ */
+function leastMissed(state: HubState): DeviceRecord | undefined {
+  const away = [...state.devices.values()].filter(record => record.conn === undefined);
+
+  return away.find(record => record.link === "adb") ?? away[0];
+}
+
+/**
+ * True when a new phone would find a slot: a free one, or one of a phone that is away.
+ *
+ * @param state - Hub state.
+ * @returns Whether `makeRoom` would succeed.
+ */
+export function hasRoom(state: HubState): boolean {
+  return state.devices.size < MAX_DEVICES || leastMissed(state) !== undefined;
+}
+
+/**
+ * Makes room for a new record. When all slots are taken, a phone that is away is forgotten: its
+ * token is stale from then on (4401 `unpaired`, it pairs again). Called only for a confirmed phone.
+ *
+ * @param ctx - Domain context of the hub.
+ * @returns Whether a slot is free now.
+ */
+export function makeRoom(ctx: HubCtx): boolean {
+  const { state } = ctx;
+  if (state.devices.size < MAX_DEVICES) return true;
+
+  const record = leastMissed(state);
+  if (record === undefined) return false;
+
+  state.devices.delete(record.id);
+  ctx.log.debug("hub:device-forgotten", { id: record.id, model: record.model, link: record.link });
+  return true;
 }
 
 /**
