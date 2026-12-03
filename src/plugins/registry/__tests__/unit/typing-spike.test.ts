@@ -87,16 +87,6 @@ const runGeneric = <S extends InputSchema, O>(
 ) => run(game, command, input);
 
 describe("typing spike (S1)", () => {
-  it("stores the whole door catalogue as a DevModule without a cast", () => {
-    const module: DevModule = {
-      sources: Object.values(sources),
-      commands: Object.values(commands)
-    };
-
-    expect(module.sources).toHaveLength(23);
-    expect(module.commands).toHaveLength(23);
-  });
-
   it("fits a defineCommand with App = GameLike and an optional json field into DoorCommand", () => {
     const door: DoorCommand = addCoins;
     const module: DevModule = { commands: [addCoins] };

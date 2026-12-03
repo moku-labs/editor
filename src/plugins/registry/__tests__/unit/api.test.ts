@@ -1,5 +1,5 @@
 /* eslint-disable unicorn/no-null -- null is the wire value for "no input" and JSON null */
-import { defineCommand } from "@moku-labs/game/control";
+import { commands, defineCommand } from "@moku-labs/game/control";
 import { read, sources } from "@moku-labs/game/inspect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createRegistryApi } from "../../api";
@@ -73,8 +73,10 @@ describe("manifest()", () => {
     expect(manifest.game).toBe("tiny-game 0.0.0");
     expect(manifest.page).toBe("");
     expect(manifest.embedded).toBe(false);
-    expect(manifest.sources).toHaveLength(23);
-    expect(manifest.commands).toHaveLength(24);
+    expect(manifest.sources.map(source => source.id)).toEqual(
+      Object.values(sources).map(source => source.id)
+    );
+    expect(manifest.commands).toHaveLength(Object.values(commands).length + 1);
     expect(manifest.commands.at(-1)?.id).toBe("tiny.addCoins");
   });
 
