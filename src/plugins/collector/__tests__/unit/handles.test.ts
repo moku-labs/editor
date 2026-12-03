@@ -83,6 +83,7 @@ describe("file handles", () => {
     const device = deviceOf();
     hooks["hub:device"](linesEvent(device, [headerLine(0), sampleLine(1000)]));
     hooks["hub:device"](linesEvent(device, [sampleLine(2000)], { log: "perf-2.jsonl" }));
+    hooks["hub:device"](linesEvent(device, [sampleLine(3000)], { from: 2 }));
     await api.mark("boss");
 
     await stopCollector(ctx);

@@ -23,7 +23,9 @@ function printLiveLines(ctx: PagesCtx, event: CollectorSessionEvent): void {
 
   const files = ctx.require(filesPlugin);
   const memory = perf.seen.get(event.file) ?? newLiveMemory();
-  perf.seen.set(event.file, memory);
+  // A done log prints nothing more: its memory goes (a run of many launches must not grow).
+  if (event.state === "done") perf.seen.delete(event.file);
+  else perf.seen.set(event.file, memory);
 
   const shown = { ...event, file: relative(files.root(), event.file) };
   for (const line of perfLiveLines(shown, memory, Date.now(), files.engine().id)) {

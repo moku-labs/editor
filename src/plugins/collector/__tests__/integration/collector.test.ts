@@ -148,6 +148,48 @@ afterEach(async () => {
 });
 
 describe("collector over a real hub", () => {
+  it("records 80 cold launches of one phone, every other one with its token wiped by a save import (F280)", async () => {
+    const editor = framework.createApp({
+      pluginConfigs: {
+        files: { root: base, project: false },
+        hub: { devicePort: 0 },
+        connect: { adb: NO_ADB },
+        collector: { out: "perf" }
+      }
+    });
+    app = editor;
+    await editor.start();
+    const listen = await editor.hub.listenDevices({
+      confirm: vi.fn<PairConfirm>(async () => false)
+    });
+
+    let credentials: { device: string; token: string } | undefined;
+    for (let launch = 0; launch < 80; launch += 1) {
+      if (launch >= 40 && launch % 2 === 1) credentials = undefined;
+      const phone = await connectDevice(listen.adb, credentials);
+      clients.push(phone);
+      if (credentials === undefined) {
+        phone.send(notification("editor", "pair", { code: "4821", device: { model: "sm a266b" } }));
+        const paired = paramsOf(await phone.next(isNote("editor", "paired")));
+        credentials = { device: String(paired?.device), token: String(paired?.token) };
+      }
+      const lines: Json[] = [{ v: 1, kind: "sample", t: launch }];
+      phone.send(
+        notification("editor", "perf.lines", { log: `launch-${launch}.jsonl`, from: 0, lines })
+      );
+      await phone.next(isNote("editor", "perf.ack"));
+      // Bun's terminate(): no close frame, as a force-stop leaves it.
+      Reflect.apply(Reflect.get(phone.socket, "terminate"), phone.socket, []);
+    }
+    await editor.collector.settled();
+
+    const logs = editor.collector.sessions();
+    expect(logs.map(log => log.log)).toEqual(
+      Array.from({ length: 80 }, (_, launch) => `launch-${launch}.jsonl`)
+    );
+    for (const log of logs) expect(await fileLines(log.file)).toHaveLength(1);
+  }, 30_000);
+
   it("records a phone's log in one file across a reconnect, adds a poll and a computer mark, and stops cleanly", async () => {
     const editor = framework.createApp({
       pluginConfigs: {

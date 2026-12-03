@@ -2,7 +2,8 @@
  * @file pages perf sub-domain — `moku-editor perf`: start the server core (files, hub, collector,
  * pages) without a game, turn on the hub's device mode with the terminal as the pairing prompt,
  * serve the tools page on the device port (unless `--no-ui`), print a live line per phone log,
- * write `.moku/perf.json` for `perf mark`, and on stop print the summary of every log written.
+ * write `.moku/perf.json` for `perf mark`, and on stop print the summary of every log the collector
+ * keeps (the newest 256).
  */
 import { relative, resolve } from "node:path/posix";
 import type { BrandConsole } from "@moku-labs/common/cli";

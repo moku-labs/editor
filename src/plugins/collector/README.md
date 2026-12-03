@@ -41,9 +41,13 @@ computer:
   `collector:write-failed` warning per failing streak). A batch that only lost lines still emits.
 - **Bounded.** At most 8 MiB (`QUEUE_MAX_BYTES`) may wait in one log's queue: a write beyond it is
   dropped and counted `lost` (one `collector:queue-full` warning per streak), so a stuck disk cannot
-  fill the memory. At most 32 live logs per device (`MAX_LIVE_LOGS`, like the hub's per-device log
-  record): the lines of one more log are refused, counted per device in the state's `refused`, and
-  the device's first refusal is warned `collector:log-cap { device, log, cap }`.
+  fill the memory. A new log of a phone makes its other logs `away` (no event: the phone did not
+  leave), and a reconnect makes only the newest one live, so the logs of earlier launches never count
+  against it and a mark lands in the running log. A phone may start 32 new logs in one connection
+  (`MAX_NEW_LOGS`): the lines of one more are refused and warned
+  `collector:log-cap { device, log, cap, refused }`, at most once in 30 s. The newest 256 logs of a run
+  stay in memory (`MAX_KEPT_LOGS`): an older one is announced `done` and left out of `sessions()`
+  and of the closing summaries; its file stays on disk (a line that still came for it would open a new file).
 - **Clean text.** Every string that came from a phone passes `cleanText` (`perf/protocol/text.ts`)
   before the editor shows it: C0 and C1 controls, DEL, the bidi embeddings and overrides
   (U+202A–U+202E) and isolates (U+2066–U+2069) are dropped, and the text is capped at 128

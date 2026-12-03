@@ -250,6 +250,8 @@ export type LogSession = {
    * the log only while it is true.
    */
   recording: boolean;
+  /** The number of its newest batch among all logs' (`CollectorState.batches`); 0 before one. */
+  lastBatch: number;
 };
 
 /**
@@ -329,6 +331,18 @@ export type AdbLoop = {
 };
 
 /**
+ * One connection of a device: the logs it started and the lines refused over MAX_NEW_LOGS.
+ */
+export type DeviceLink = {
+  /** New logs it started (at most MAX_NEW_LOGS). */
+  started: number;
+  /** Lines refused over the cap: items, gaps and rejected. */
+  refused: number;
+  /** Computer ms of the last `collector:log-cap` warning; undefined before one. */
+  warnedAt: number | undefined;
+};
+
+/**
  * Collector state (the api returns copies, never these maps).
  */
 export type CollectorState = {
@@ -346,11 +360,10 @@ export type CollectorState = {
   outDir: string | undefined;
   /** onStop ran: a later hub:device is ignored and nothing is emitted. */
   stopped: boolean;
-  /**
-   * Lines refused per device id because the device already had MAX_LIVE_LOGS live logs; the first
-   * refusal of a device is warned (`collector:log-cap`).
-   */
-  refused: Map<string, number>;
+  /** What each connected device did in this connection, by device id; gone when it leaves. */
+  links: Map<string, DeviceLink>;
+  /** Counts the batches of every log (`LogSession.lastBatch`). */
+  batches: number;
 };
 
 /**
@@ -364,7 +377,10 @@ export type CollectorState = {
 export type CollectorSessionEvent = {
   readonly device: LinkedDevice;
   readonly file: string;
-  /** live: the phone is connected; away: it left and may come back; done: device mode stopped. */
+  /**
+   * live: the phone is connected; away: it left and may come back; done: device mode stopped, or the
+   * log is one of the oldest beyond MAX_KEPT_LOGS and is not kept in memory any more.
+   */
   readonly state: "live" | "away" | "done";
   readonly lines: number;
   readonly lost: number;
@@ -426,7 +442,7 @@ export type AdbStatus = {
  */
 export type CollectorApi = {
   /**
-   * Every device log of this run, oldest first, as fresh copies. Still answers after `stop()`: a
+   * The device logs of this run (the newest MAX_KEPT_LOGS), oldest first, as fresh copies. Still answers after `stop()`: a
    * log whose writes outlived onStop's 2 s flush bound carries `stopTimedOut: true` (teardown
    * cannot log it, so this is where it shows).
    *
