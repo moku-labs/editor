@@ -204,6 +204,9 @@ describe("connect:telemetry", () => {
     await drain();
     hooks["hub:device"](linesEvent(device, [headerLine(0)], { log: "perf-2.jsonl" }));
     await drain();
+    // A late line of the first log (a resend after a drop) makes it live beside the new one.
+    hooks["hub:device"](linesEvent(device, [sampleLine(1500)], { from: 2 }));
+    await drain();
     vi.advanceTimersByTime(1500);
     hooks["hub:device"](linesEvent(device, [sampleLine(2000)], { log: "perf-2.jsonl", from: 1 }));
     await drain();

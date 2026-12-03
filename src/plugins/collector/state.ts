@@ -18,7 +18,8 @@ export function createCollectorState(): CollectorState {
     chosen: undefined,
     outDir: undefined,
     stopped: false,
-    refused: new Map()
+    links: new Map(),
+    batches: 0
   };
 }
 
@@ -62,6 +63,7 @@ export function createLogSession(fields: {
     stopTimedOut: false,
     queued: 0,
     queueFull: false,
-    recording: true
+    recording: true,
+    lastBatch: 0
   };
 }

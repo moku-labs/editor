@@ -200,23 +200,43 @@ describe("hub:device — limits and order", () => {
     expect(written.map(line => line.t)).toEqual([1000, 3000]);
   });
 
-  it("refuses a 33rd live log of one device, counts its lines lost and warns once (bug: a phone creating files without end)", async () => {
+  it("refuses the 33rd new log of one connection, counts its lines and warns at most once in 30 s (bug: a phone creating files without end)", async () => {
     const device = deviceOf();
+    const refusedBatch = (from: number) =>
+      hooks["hub:device"](linesEvent(device, [sampleLine(100)], { log: "log-32.jsonl", from }));
+    const warned = () =>
+      ctx.log.warn.mock.calls
+        .filter(([event]) => event === "collector:log-cap")
+        .map(call => call[1]);
     for (let index = 0; index < 32; index += 1) {
       hooks["hub:device"](linesEvent(device, [sampleLine(index)], { log: `log-${index}.jsonl` }));
     }
-    hooks["hub:device"](
-      linesEvent(device, [sampleLine(100), sampleLine(101)], { log: "log-32.jsonl" })
-    );
-    hooks["hub:device"](linesEvent(device, [sampleLine(102)], { log: "log-32.jsonl", from: 2 }));
+    const cap = { device: device.id, log: "log-32.jsonl", cap: 32 };
+
+    refusedBatch(0);
+    vi.advanceTimersByTime(29_999);
+    refusedBatch(1);
+    expect(warned()).toEqual([{ ...cap, refused: 1 }]);
+    vi.advanceTimersByTime(1);
+    refusedBatch(2);
     await drain();
 
-    expect(ctx.state.sessions.size).toBe(32);
-    expect(ctx.state.refused.get(device.id)).toBe(3);
-    const warned = ctx.log.warn.mock.calls.filter(([event]) => event === "collector:log-cap");
-    expect(warned).toEqual([
-      ["collector:log-cap", { device: device.id, log: "log-32.jsonl", cap: 32 }]
+    expect(warned()).toEqual([
+      { ...cap, refused: 1 },
+      { ...cap, refused: 3 }
     ]);
+    expect(ctx.state.sessions.size).toBe(32);
+  });
+
+  it("goes on with a log it already has when the connection is at the cap", async () => {
+    const device = deviceOf();
+    for (let index = 0; index < 33; index += 1) {
+      hooks["hub:device"](linesEvent(device, [sampleLine(index)], { log: `log-${index}.jsonl` }));
+    }
+    hooks["hub:device"](linesEvent(device, [sampleLine(50)], { log: "log-31.jsonl", from: 1 }));
+    await drain();
+
+    expect([...ctx.state.sessions.values()].at(-1)?.lines).toBe(2);
   });
 
   it("emits away then live when the device's connection is replaced by a new one", async () => {
@@ -245,5 +265,90 @@ describe("hub:device — settled", () => {
     await createCollectorApi(ctx).settled();
 
     expect(emitted().at(-1)).toMatchObject({ state: "done", lines: 2 });
+  });
+});
+
+/**
+ * One cold launch of a phone: it connects, records one log of two lines and is cut off.
+ *
+ * @param device - The device.
+ * @param launch - The launch number.
+ */
+async function coldLaunch(device: ReturnType<typeof deviceOf>, launch: number): Promise<void> {
+  hooks["hub:device"]({ kind: "connected", device });
+  hooks["hub:device"](
+    linesEvent(device, [headerLine(0), sampleLine(1000)], { log: `launch-${launch}.jsonl` })
+  );
+  await drain();
+  hooks["hub:device"]({ kind: "closed", device: { ...device, online: false }, reason: "lost" });
+  await drain();
+}
+
+describe("hub:device — many cold launches (F280)", () => {
+  it.each([
+    ["of one phone", () => deviceOf()],
+    [
+      "each with a save import (a new device id)",
+      (launch: number) => deviceOf({ id: `d-${launch}` })
+    ]
+  ])("takes 50 launches %s, every log whole in its own file", async (_, phoneOf) => {
+    for (let launch = 0; launch < 50; launch += 1) await coldLaunch(phoneOf(launch), launch);
+
+    const all = [...ctx.state.sessions.values()];
+    expect(new Set(all.map(session => session.file)).size).toBe(50);
+    for (const session of all) expect(await fileLines(session.file)).toHaveLength(2);
+    expect(ctx.log.warn).not.toHaveBeenCalled();
+  });
+
+  it("keeps only the running launch's log live: one mark, one log, no word that the phone left", async () => {
+    const device = deviceOf();
+    await coldLaunch(device, 0);
+    await coldLaunch(device, 1);
+    hooks["hub:device"]({ kind: "connected", device });
+    expect([...ctx.state.sessions.values()].map(session => session.state)).toEqual([
+      "away",
+      "live"
+    ]);
+    ctx.emit.mockClear();
+
+    hooks["hub:device"](linesEvent(device, [sampleLine(1000)], { log: "launch-2.jsonl" }));
+    await vi.advanceTimersByTimeAsync(2000);
+    await drain();
+
+    expect([...ctx.state.sessions.values()].map(session => session.state)).toEqual([
+      "away",
+      "away",
+      "live"
+    ]);
+    expect(await createCollectorApi(ctx).mark("boss")).toBe(1);
+    expect(emitted().map(event => event.state)).not.toContain("away");
+  });
+
+  it("still reports a late line of a log that gave way while its emit was pending", async () => {
+    const device = deviceOf();
+    hooks["hub:device"](linesEvent(device, [sampleLine(1000)]));
+    await drain();
+    hooks["hub:device"](linesEvent(device, [sampleLine(2000)], { from: 1 }));
+    await drain();
+    hooks["hub:device"](linesEvent(device, [sampleLine(1000)], { log: "perf-2.jsonl" }));
+
+    hooks["hub:device"](linesEvent(device, [sampleLine(3000)], { from: 2 }));
+    await drain();
+    await vi.advanceTimersByTimeAsync(1000);
+
+    const [first] = ctx.state.sessions.values();
+    expect(emitted().some(event => event.file === first?.file && event.lines === 3)).toBe(true);
+  });
+
+  it("keeps the newest 256 logs in memory: an older one is announced done, its file stays", async () => {
+    const device = deviceOf();
+    for (let launch = 0; launch < 300; launch += 1) await coldLaunch(device, launch);
+
+    const kept = [...ctx.state.sessions.values()];
+    expect(kept).toHaveLength(256);
+    expect(kept.at(-1)?.log).toBe("launch-299.jsonl");
+    const done = emitted().filter(event => event.state === "done");
+    expect(done).toHaveLength(44);
+    expect(await fileLines(done[0]?.file ?? "")).toHaveLength(2);
   });
 });

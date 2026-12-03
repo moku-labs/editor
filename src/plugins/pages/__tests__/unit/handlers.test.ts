@@ -67,4 +67,16 @@ describe("collector:session hook", () => {
     );
     expect(output.line.mock.calls.some(([text]) => text?.startsWith("STALE"))).toBe(false);
   });
+
+  it("keeps no memory of a done log (bug: a run of many launches grows)", () => {
+    const { ctx, output } = createCtx("0.14.12+9c41e0");
+    createPagesApi(ctx).attachPerf(output);
+    const hooks = createPagesHooks(ctx);
+    hooks["collector:session"](sessionEvent({ file: FILE }));
+    expect(ctx.state.perf?.seen.size).toBe(1);
+
+    hooks["collector:session"](sessionEvent({ file: FILE, state: "done" }));
+
+    expect(ctx.state.perf?.seen.size).toBe(0);
+  });
 });
