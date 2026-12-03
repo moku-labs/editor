@@ -273,6 +273,8 @@ export type DeviceConn = {
   challenged: boolean;
   /** Epoch ms of the last ping, also its payload; undefined once its pong came, or before one. */
   pingAt: number | undefined;
+  /** Pings sent since the last pong (any payload). */
+  unanswered: number;
 };
 
 /**
@@ -645,10 +647,18 @@ export type HubState = {
   deviceListen: DeviceListen | undefined;
   /** The CLI's pairing callback; undefined while device mode is off. */
   confirm: PairConfirm | undefined;
-  /** Paired devices of this device-mode run, by id. Tokens never leave this map except in `paired`. */
+  /** Paired devices of this device-mode run, by id, the last linked last. Tokens never leave this map except in `paired`. */
   devices: Map<string, DeviceRecord>;
+  /** Ids of the records forgotten in this run: never given again (the collector's logs are keyed by id). */
+  forgotten: Set<string>;
   /** Waiting pairings (FIFO), the one being asked, and the cooldown end per peer address. */
-  pairing: { queue: PairTicket[]; asking: PairTicket | undefined; cooldown: Map<string, number> };
+  pairing: {
+    queue: PairTicket[];
+    asking: PairTicket | undefined;
+    cooldown: Map<string, number>;
+    /** Epoch ms of the last `hub:pair-busy` log line; undefined before one. */
+    busyLoggedAt: number | undefined;
+  };
   /** The engine id last published as `editor.engine` (the fingerprint itself is files'). */
   engineId: string | undefined;
   /** Editor-channel methods of other server plugins by name (`addEditorMethods`, H2). */

@@ -459,6 +459,7 @@ export async function teardownDevices(state: HubState): Promise<void> {
   stopPings(state);
   abortAllPairings(state);
   state.devices.clear();
+  state.forgotten.clear();
   for (const conn of state.conns.values()) {
     if (conn.kind === "agent" && conn.device !== undefined) {
       clearPairDeadline(conn.device);

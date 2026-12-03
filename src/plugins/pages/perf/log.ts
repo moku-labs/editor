@@ -82,6 +82,15 @@ const SENTENCES: Readonly<Record<string, (ui: BrandConsole, data: Fields) => voi
   "hub:pair-refused": (ui, data) => {
     ui.check(false, `${phoneOf(data.model)}${part(" at ", data.address)} was refused`);
   },
+  "hub:pair-busy": (ui, data) => {
+    const max = textOf(data.max) ?? "the";
+    const why =
+      data.reason === "waiting"
+        ? `${max} phones wait for an answer here`
+        : `all ${max} phone slots are connected`;
+    const who = `${phoneOf(data.model)}${part(" at ", data.address)}`;
+    ui.check(false, `${who} was refused: ${why}, it keeps trying`);
+  },
   "collector:reversed": (ui, data) => {
     const port = textOf(data.port);
     const target = port === undefined ? "device port" : `127.0.0.1:${port}`;
