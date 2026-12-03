@@ -250,7 +250,7 @@ export type LogSession = {
    * the log only while it is true.
    */
   recording: boolean;
-  /** The number of its newest batch among all logs' (`CollectorState.batches`). */
+  /** The number of its newest batch among all logs' (`CollectorState.batches`); 0 before one. */
   lastBatch: number;
 };
 
@@ -334,7 +334,9 @@ export type AdbLoop = {
  * One connection of a device: the logs it started and the lines refused over MAX_NEW_LOGS.
  */
 export type DeviceLink = {
+  /** New logs it started (at most MAX_NEW_LOGS). */
   started: number;
+  /** Lines refused over the cap: items, gaps and rejected. */
   refused: number;
   /** Computer ms of the last `collector:log-cap` warning; undefined before one. */
   warnedAt: number | undefined;
@@ -358,7 +360,7 @@ export type CollectorState = {
   outDir: string | undefined;
   /** onStop ran: a later hub:device is ignored and nothing is emitted. */
   stopped: boolean;
-  /** What each connected device did in this connection, by device id; forgotten when it leaves. */
+  /** What each connected device did in this connection, by device id; gone when it leaves. */
   links: Map<string, DeviceLink>;
   /** Counts the batches of every log (`LogSession.lastBatch`). */
   batches: number;

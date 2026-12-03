@@ -47,7 +47,7 @@ computer:
   (`MAX_NEW_LOGS`): the lines of one more are refused and warned
   `collector:log-cap { device, log, cap, refused }`, at most once in 30 s. The newest 256 logs of a run
   stay in memory (`MAX_KEPT_LOGS`): an older one is announced `done` and left out of `sessions()`
-  and of the closing summaries; its file stays on disk.
+  and of the closing summaries; its file stays on disk (a line that still came for it would open a new file).
 - **Clean text.** Every string that came from a phone passes `cleanText` (`perf/protocol/text.ts`)
   before the editor shows it: C0 and C1 controls, DEL, the bidi embeddings and overrides
   (U+202A–U+202E) and isolates (U+2066–U+2069) are dropped, and the text is capped at 128

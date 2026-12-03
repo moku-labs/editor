@@ -1,11 +1,15 @@
 /**
- * @file collector plugin — the hooks: the one `hub:device` handler (device mode listening starts
- * the adb loop; a batch of lines goes synchronously into its log's queue: one file per device log,
- * found or created; a new log makes the device's other logs away; at most MAX_NEW_LOGS new logs per
- * connection, the lines of one more are refused; the newest MAX_KEPT_LOGS logs stay in memory; a device
- * that leaves makes its logs away, a reconnect makes its newest one live and appends to the same file; device mode stopping makes every log done; ignored after
- * onStop) and the `connect:telemetry` handler (a wired device's telemetry tick as one `telemetry`
- * line in its live log while it records).
+ * @file collector plugin — the hooks: the one `hub:device` handler, `connect:telemetry` and
+ * `connect:device`. Nothing is handled after onStop.
+ *
+ * - Device mode listening starts the adb loop; its stop makes every log done.
+ * - A batch of lines goes synchronously into its log's queue: one file per device log, found or
+ *   created.
+ * - A new log makes the device's other logs away. A device that leaves makes its logs away; a
+ *   reconnect makes its newest one live and appends to the same file.
+ * - At most MAX_NEW_LOGS new logs per connection (the lines of one more are refused), and the newest
+ *   MAX_KEPT_LOGS logs in memory.
+ * - A wired device's telemetry tick is one `telemetry` line in its live log while it records.
  */
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path/posix";
@@ -17,7 +21,7 @@ import type { PerfHeaderLine, PerfLogLine } from "../perf/protocol";
 import { chooseDevice, startAdbLoop, stopAdbLoop } from "./adb/loop";
 import { fileNameOf } from "./session/name";
 import { telemetryLineOf, telemetryLogOf } from "./session/telemetry";
-import { closeFile, closeLog, emitNow, emitQueued, enqueue, writeLines } from "./session/writer";
+import { closeFile, closeLog, emitQueued, enqueue, writeLines } from "./session/writer";
 import { createLogSession } from "./state";
 import type { CollectorCtx, CollectorHooks, DeviceLink, LogSession } from "./types";
 
@@ -81,7 +85,8 @@ function linkOf(ctx: CollectorCtx, id: string): DeviceLink {
 
 /**
  * A device started another log: this one gives way. It is away without an event (the phone did not
- * leave) and its file closes; a late line makes it live again.
+ * leave) and its file closes. A late line would make it live again, but a phone ships its logs in
+ * order (the recorder's outbox), so none is expected.
  *
  * @param session - The log.
  */
@@ -93,7 +98,8 @@ function supersede(session: LogSession): void {
 }
 
 /**
- * Drops the oldest logs beyond MAX_KEPT_LOGS from memory, each announced done. A log that is live
+ * Drops the oldest logs beyond MAX_KEPT_LOGS from memory, each announced done after its pending
+ * steps. A log that is live
  * or still has a file open or writes pending stays.
  *
  * @param ctx - Domain context of the collector.
@@ -107,8 +113,9 @@ function forgetOldest(ctx: CollectorCtx): void {
     if (session.state === "live" || isBusy) continue;
 
     sessions.delete(key);
+    if (session.state === "done") continue;
     session.state = "done";
-    emitNow(ctx, session);
+    void closeLog(ctx, session);
   }
 }
 
@@ -176,7 +183,8 @@ function refuse(ctx: CollectorCtx, device: LinkedDevice, batch: DeviceLines): vo
   const link = linkOf(ctx, device.id);
   link.refused += batch.items.length + batch.gap + batch.rejected;
   const now = Date.now();
-  if (link.warnedAt !== undefined && now - link.warnedAt < CAP_WARN_MS) return;
+  const isWarned = link.warnedAt !== undefined && now - link.warnedAt < CAP_WARN_MS;
+  if (isWarned) return;
 
   link.warnedAt = now;
   const { refused } = link;

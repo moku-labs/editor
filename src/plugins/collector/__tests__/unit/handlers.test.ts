@@ -298,6 +298,7 @@ describe("hub:device — many cold launches (F280)", () => {
     expect(new Set(all.map(session => session.file)).size).toBe(50);
     for (const session of all) expect(await fileLines(session.file)).toHaveLength(2);
     expect(ctx.log.warn).not.toHaveBeenCalled();
+    expect(ctx.state.links.size).toBe(0);
   });
 
   it("keeps only the running launch's log live: one mark, one log, no word that the phone left", async () => {
@@ -322,6 +323,33 @@ describe("hub:device — many cold launches (F280)", () => {
     ]);
     expect(await createCollectorApi(ctx).mark("boss")).toBe(1);
     expect(emitted().map(event => event.state)).not.toContain("away");
+  });
+
+  it("keeps a log with a pending write in memory, and reports one that leaves only after its last step", async () => {
+    const phones = Array.from({ length: 258 }, (_, index) => deviceOf({ id: `d-${index}` }));
+    for (const device of phones.slice(0, 256)) {
+      hooks["hub:device"](linesEvent(device, [sampleLine(1000)]));
+    }
+    await drain();
+    const [pending, second] = ctx.state.sessions.values();
+    for (const device of phones.slice(0, 2)) {
+      hooks["hub:device"]({ kind: "closed", device, reason: "lost" });
+    }
+    await drain();
+    if (pending !== undefined) pending.queued = 1;
+    hooks["hub:device"]({ kind: "connected", device: deviceOf({ id: "d-1" }) });
+    hooks["hub:device"]({ kind: "closed", device: deviceOf({ id: "d-1" }), reason: "lost" });
+    ctx.emit.mockClear();
+
+    for (const device of phones.slice(256)) {
+      hooks["hub:device"](linesEvent(device, [sampleLine(1000)]));
+    }
+    await second?.queue;
+
+    expect(ctx.state.sessions.has(pending?.key ?? "")).toBe(true);
+    const states = emitted().filter(event => event.file === second?.file);
+    expect(states.map(event => event.state)).toEqual(["live", "away", "done"]);
+    if (pending !== undefined) pending.queued = 0;
   });
 
   it("still reports a late line of a log that gave way while its emit was pending", async () => {

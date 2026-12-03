@@ -8,7 +8,7 @@ import type { CollectorState, LogSession } from "./types";
 /**
  * collector's state factory (`createState: createCollectorState`): no log, no device, no adb loop.
  *
- * @returns Empty maps and undefineds.
+ * @returns An empty state.
  */
 export function createCollectorState(): CollectorState {
   return {
