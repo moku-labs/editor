@@ -1,4 +1,5 @@
 import { onTestFinished } from "vitest";
+import { silentPixi } from "../../../../tests/fixtures/silent-pixi";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // A counted WebGPU stand-in for the real-engine harness (../real-engine.ts):
@@ -322,6 +323,7 @@ function createCountedPixi() {
   }
 
   return {
+    ...silentPixi,
     Application: StandInApplication,
     BatcherPipe: StandInBatcherPipe,
     GpuBatchAdaptor: StandInGpuBatchAdaptor,
@@ -330,8 +332,6 @@ function createCountedPixi() {
     FilterSystem: StandInFilterSystem,
     GpuTextureSystem: StandInGpuTextureSystem,
     GlTextureSystem: StandInGlTextureSystem,
-    TexturePool: { _buckets: new Map<number, readonly object[]>() },
-    ExtensionType: { WebGLPipes: "webgl-pipes", WebGPUPipes: "webgpu-pipes" },
     extensions: {
       add: (...classes: ExtensionClass[]): void => {
         registry.push(...classes);
