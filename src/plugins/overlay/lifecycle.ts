@@ -1,7 +1,7 @@
 /**
  * @file overlay plugin — onInit (config checks, the `editor.overlay` command), onStart (host, shadow
  * root, stylesheet, isolation, probes, listeners, the remembered window, the global channel, the
- * start mode) and onStop (removes everything; no emit, no log).
+ * start mode, the pairing follow) and onStop (removes everything; no emit, no log).
  */
 import { render } from "preact";
 import { HOST_ATTRIBUTE } from "../registry/protocol";
@@ -12,6 +12,7 @@ import { deleteFaces } from "./fonts/register";
 import { applyStart } from "./modes";
 import { dropCanvas } from "./paint/graph";
 import { stopTick, watchSlide, watchVisibility, withAgent } from "./paint/tick";
+import { followPairing } from "./pairing";
 import { layout, readViewport } from "./place/layout";
 import { createProbes, readInsets, watchPlace } from "./place/safe-area";
 import { readStored } from "./place/store";
@@ -230,6 +231,12 @@ export function startOverlayWith(
   const stored = readStored(octx);
   setChannel(octx);
   applyStart(octx, stored);
+
+  // From here a pairing code opens the card (F283); a code that came before start shows now.
+  state.followLink = () => {
+    followPairing(octx);
+  };
+  followPairing(octx);
 }
 
 /**
@@ -260,6 +267,8 @@ export function stopOverlay(ctx: OverlayStopCtx): void {
   clearChannel(state);
 
   // State reset (the store keeps the last place, mode and tab).
+  state.followLink = undefined;
+  state.pairingFrom = undefined;
   state.host = undefined;
   state.root = undefined;
   state.container = undefined;

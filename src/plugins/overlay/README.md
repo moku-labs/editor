@@ -169,7 +169,7 @@ long task from the overlay, and steps without a transition under reduced motion.
 |---|---|---|---|
 | Emitted | `overlay:changed` (global, `AgentEvents`) | `{ mode, tab }` | Every mode or tab change, once at a visible start. Never on a place change. The recorder logs it as the monitor event `devtools`. |
 | Emitted | `overlay:connect` (global, `AgentEvents`) | `{ address }` | Connect / Pair on the Link tab with a valid `host:port`. The bridge dials it. |
-| Hooked | `bridge:status` (global) | `{ status, session?, link? }` | Stored; the next tick shows it. |
+| Hooked | `bridge:status` (global) | `{ status, session?, link? }` | Stored; the next tick shows it. A pairing code over a hidden overlay or a pill opens the card on the Link tab; the window comes back when the code goes (F283). |
 | Hooked | `recorder:status` (the recorder's own event, through `depends`) | `RecorderStatusEvent` | Stored; the next tick shows it. |
 
 Why the two emitted events are global: `overlay:changed`'s listener, the recorder, is a dependency of the overlay (a

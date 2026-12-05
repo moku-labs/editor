@@ -426,6 +426,15 @@ export type OverlayState = {
   addressError: string | undefined;
   /** The last bridge:status payload; undefined before the first. */
   link: LinkPayload | undefined;
+  /**
+   * The mode, last visible mode and tab a pairing code opened the card over (F283): they come back
+   * when the code goes, and the store keeps them meanwhile; undefined while no code opened it.
+   */
+  pairingFrom:
+    | { readonly mode: OverlayMode; readonly last: VisibleMode; readonly tab: OverlayTab }
+    | undefined;
+  /** Shows a pairing code after a `bridge:status` (set in onStart, cleared in onStop). */
+  followLink: (() => void) | undefined;
   /** The last recorder:status payload (the recorder's per-plugin event); undefined before the first. */
   rec: RecorderStatusEvent | undefined;
   hasBridge: boolean;
