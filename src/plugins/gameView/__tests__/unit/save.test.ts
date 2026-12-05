@@ -119,4 +119,12 @@ describe("the palette item", () => {
       NO_SAVE_IMPORT_TEXT
     );
   });
+
+  it("runs loadSave when chosen", () => {
+    ctx.link.manifestValue = manifestOf();
+    paletteItems(ctx)
+      .find(entry => entry.id === "game:load-save")
+      ?.run();
+    expect(ctx.workspace.toast).toHaveBeenCalledWith(NO_SAVE_GAME_TEXT);
+  });
 });

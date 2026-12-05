@@ -83,14 +83,18 @@ export async function loadSave(
   ctx: GameViewCtx,
   pick: () => Promise<File | undefined> = () => pickFile(document)
 ): Promise<boolean> {
+  // Guard: a linked game that takes a save.
   const workspace = ctx.require(workspacePlugin);
   if (!gameReady(ctx.require(linkPlugin), SAVE_IMPORT)) {
     workspace.toast(NO_SAVE_GAME_TEXT);
     return false;
   }
 
+  // Pick: a closed picker is no request.
   const file = await pick();
   if (file === undefined) return false;
+
+  // Load: read and check the file, hand it to the game, say how it went.
   try {
     const save = parseSave(await file.text(), file.name);
     await ctx.require(panelsPlugin).run(SAVE_IMPORT, { save });
