@@ -5,6 +5,7 @@
  * stays where it is (spec 08: the person may be on another tab on purpose).
  */
 import { setMode } from "./modes";
+import { writeStored } from "./place/store";
 import type { OverlayCtx } from "./types";
 
 /**
@@ -12,11 +13,6 @@ import type { OverlayCtx } from "./types";
  * started, and once at start for a code that came before it.
  *
  * @param octx - Domain context.
- * @example
- * ```ts
- * octx.state.link = { status: { kind: "connecting" }, link: { mode: "connecting", address: "192.168.1.5:47600", pairing: { code: "4821" } } };
- * followPairing(octx); // a hidden overlay now shows the card on the Link tab with 4821
- * ```
  */
 export function followPairing(octx: OverlayCtx): void {
   const { state } = octx;
@@ -25,8 +21,9 @@ export function followPairing(octx: OverlayCtx): void {
 
   // A code: open the card on the Link tab over a hidden overlay or a pill, once per pairing.
   if (code !== undefined) {
-    if (from !== undefined || state.mode === "card") return;
-    state.pairingFrom = { mode: state.mode, tab: state.tab };
+    const shownAlready = from !== undefined || state.mode === "card";
+    if (shownAlready) return;
+    state.pairingFrom = { mode: state.mode, last: state.last, tab: state.tab };
     setMode(octx, "card", "link");
     return;
   }
@@ -34,5 +31,12 @@ export function followPairing(octx: OverlayCtx): void {
   // No code: give the window back when the code opened it and it is still where the code put it.
   if (from === undefined) return;
   state.pairingFrom = undefined;
-  if (state.mode === "card" && state.tab === "link") setMode(octx, from.mode, from.tab);
+  const untouched = state.mode === "card" && state.tab === "link";
+  if (!untouched) {
+    // The person moved the window meanwhile: their window is the one to remember now.
+    writeStored(octx);
+    return;
+  }
+  state.last = from.last;
+  setMode(octx, from.mode, from.tab);
 }

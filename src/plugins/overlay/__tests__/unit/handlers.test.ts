@@ -100,4 +100,24 @@ describe("createHandlers", () => {
     expect([octx.state.mode, octx.state.tab]).toEqual(["card", "link"]);
     stopped(octx);
   });
+
+  it("a reload while the code shows starts with the window the person had, not the card", () => {
+    const octx = started(createOctx());
+    setMode(octx, "pill", "record");
+    createHandlers(pluginCtxOf(octx))["bridge:status"](ASKING);
+    stopped(octx);
+    const next = started(createOctx());
+    expect([next.state.mode, next.state.tab]).toEqual(["pill", "record"]);
+    stopped(next);
+  });
+
+  it("a pill the person chose while the code shows stays a pill on the next status", () => {
+    const octx = started(createOctx());
+    const hooks = createHandlers(pluginCtxOf(octx));
+    hooks["bridge:status"](ASKING);
+    setMode(octx, "pill");
+    hooks["bridge:status"](ASKING);
+    expect(octx.state.mode).toBe("pill");
+    stopped(octx);
+  });
 });
