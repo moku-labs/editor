@@ -30,6 +30,8 @@ export function createOverlayState(ctx: { readonly config: Readonly<Config> }): 
     addressDraft: undefined,
     addressError: undefined,
     link: undefined,
+    pairingFrom: undefined,
+    followLink: undefined,
     rec: undefined,
     hasBridge: false,
     host: undefined,

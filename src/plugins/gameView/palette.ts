@@ -1,7 +1,7 @@
 /**
  * @file gameView plugin — the palette items gameView adds in onInit: Select element, Take a
- * screenshot, Record a series…, Overlay in game, Show Element panel and the sixteen device presets
- * (group Commands).
+ * screenshot, Record a series…, Load a save into the game…, Overlay in game, Show Element panel and
+ * the sixteen device presets (group Commands).
  */
 import { linkPlugin } from "../link";
 import { showSidePanel } from "../panels/shared/side-panel";
@@ -19,6 +19,7 @@ import {
   OVERLAY_COMMAND
 } from "./commands";
 import { setPicker } from "./element/select";
+import { loadSave, NO_SAVE_IMPORT_TEXT, SAVE_IMPORT } from "./save";
 import { SIDE_PANEL, SIDE_TITLE } from "./side";
 import type { GameViewCtx } from "./types";
 
@@ -110,7 +111,7 @@ function deviceItem(ctx: GameViewCtx, device: DeviceSpec): PaletteItem {
  * gameView's palette items.
  *
  * @param ctx - Domain context of gameView.
- * @returns The five commands and one item per device preset.
+ * @returns The six commands and one item per device preset.
  */
 export function paletteItems(ctx: GameViewCtx): readonly PaletteItem[] {
   return [
@@ -137,6 +138,16 @@ export function paletteItems(ctx: GameViewCtx): readonly PaletteItem[] {
       keywords: "capture series frames record",
       run: openSeries.bind(undefined, ctx),
       disabled: missingCommand.bind(undefined, ctx, GAME_COMMANDS.series, NO_CAPTURE_TEXT)
+    },
+    {
+      id: "game:load-save",
+      group: "Commands",
+      label: "Load a save into the game…",
+      keywords: "save import player scenario json phone perf",
+      run: () => {
+        void loadSave(ctx);
+      },
+      disabled: missingCommand.bind(undefined, ctx, SAVE_IMPORT, NO_SAVE_IMPORT_TEXT)
     },
     {
       id: "game:overlay",

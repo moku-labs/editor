@@ -111,7 +111,9 @@ export function readStored(octx: OverlayCtx): StoredOverlay | undefined {
  */
 export function writeStored(octx: OverlayCtx): void {
   if (!octx.config.remember) return;
-  const { mode, last, tab, place } = octx.state;
+  // A window a pairing code opened is not remembered: the store keeps the one under it (F283).
+  const { pairingFrom, place } = octx.state;
+  const { mode, last, tab } = pairingFrom ?? octx.state;
   const record: StoredOverlay = { v: 1, mode, last, tab, place };
   try {
     globalThis.localStorage.setItem(STORE_KEY, JSON.stringify(record));
