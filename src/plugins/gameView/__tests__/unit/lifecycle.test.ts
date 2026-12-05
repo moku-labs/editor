@@ -51,12 +51,13 @@ describe("initGameView", () => {
     });
   });
 
-  it("adds palette items for the picker, screenshot, series, overlay, the Element panel and every device", () => {
+  it("adds palette items for the picker, screenshot, series, save, overlay, the Element panel and every device", () => {
     initGameView(ctx);
     expect(ctx.workspace.items.map(entry => entry.label)).toEqual([
       "Select element",
       "Take a screenshot",
       "Record a series…",
+      "Load a save into the game…",
       "Overlay in game",
       "Show Element panel",
       ...DEVICES.map(device => `Device: ${device.name}`)

@@ -171,7 +171,7 @@ gameView depends on no view, and no view depends on it (R4, D-13).
 
 | Phase | What |
 |---|---|
-| `onInit` | Checks `capturesDir`. Registers the Game panel (source `game.position`). Adds the palette items: Select element, Take a screenshot, Record a series…, Overlay in game, Show Element panel, and one `Device: <name>` per device. Binds the keys and the Esc layers. Listens to device changes. Handles the editor-channel request `select` with `link.handle` (MCP `moku_select`). Sync, no I/O. |
+| `onInit` | Checks `capturesDir`. Registers the Game panel (source `game.position`). Adds the palette items: Select element, Take a screenshot, Record a series…, Load a save into the game… (a picked JSON save goes to `game.saveImport { save }`; dimmed without that command; F285), Overlay in game, Show Element panel, and one `Device: <name>` per device. Binds the keys and the Esc layers. Listens to device changes. Handles the editor-channel request `select` with `link.handle` (MCP `moku_select`). Sync, no I/O. |
 | `onStart` | Starts the scene watches when Game is already active (a restored `#game` hash). Listens to the manifest, which link calls on every attach and loss before it resubscribes its watches: the scene watches follow the source (dropped while a phone is the source, started again while Game is shown, G1), and a game that connects while the sound is off gets `game.mute { muted: true }` (a hot reload connects a new page too). |
 | `onStop` | Runs the disposers and every unwatch. Clears the timers. Stops a running recording. |
 
