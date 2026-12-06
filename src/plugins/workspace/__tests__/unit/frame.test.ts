@@ -11,7 +11,7 @@ import {
   taggedGameUrl
 } from "../../frame/frame";
 import type { GameFrame } from "../../types";
-import { createCtx, rectOf, stubRect, type TestCtx, tagged } from "../helpers";
+import { BOOT, createCtx, rectOf, stubRect, type TestCtx, tagged } from "../helpers";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The single game frame: one layer in document.body, docking by geometry only
@@ -91,6 +91,28 @@ describe("createFrameLayer", () => {
     expect(document.querySelector("[data-frame-layer]")).toBeNull();
     expect(ctx.state.frame.iframe).toBeUndefined();
     expect(frame.box()).toBeUndefined();
+  });
+});
+
+describe("taggedGameUrl — the tools page's query (F307 d)", () => {
+  afterEach(() => {
+    globalThis.history.replaceState(undefined, "", "/");
+  });
+
+  it("carries ?voice and ?lang of the tools page into the game frame", () => {
+    globalThis.history.replaceState(undefined, "", "/?voice=off&lang=ru");
+    const src = new URL(taggedGameUrl(ctx));
+    expect(src.searchParams.get("voice")).toBe("off");
+    expect(src.searchParams.get("lang")).toBe("ru");
+  });
+
+  it("leaves player and the frame id to the editor, and the game URL's own value wins", () => {
+    ctx.link.bootValue = { ...BOOT, gameUrl: "/?lang=en" };
+    globalThis.history.replaceState(undefined, "", "/?lang=ru&player=full&__editorFrame=other");
+    const src = new URL(taggedGameUrl(ctx));
+    expect(src.searchParams.get("lang")).toBe("en");
+    expect(src.searchParams.has("player")).toBe(false);
+    expect(src.searchParams.getAll("__editorFrame")).toEqual(["f-test"]);
   });
 });
 
