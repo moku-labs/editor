@@ -84,8 +84,10 @@ export function withPageQuery(url: string, page: string | undefined): string {
   if (page === undefined) return url;
   try {
     const game = new URL(url);
+    // A parameter is carried over when it is not the editor's own and the game URL lacks it.
+    const isCarried = (key: string): boolean => !OWN_PARAMS.has(key) && !game.searchParams.has(key);
     for (const [key, value] of new URL(page).searchParams) {
-      if (!OWN_PARAMS.has(key) && !game.searchParams.has(key)) game.searchParams.append(key, value);
+      if (isCarried(key)) game.searchParams.append(key, value);
     }
     return game.href;
   } catch {

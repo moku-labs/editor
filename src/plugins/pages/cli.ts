@@ -28,7 +28,7 @@ import { withDevice } from "./device";
 import { discoveryOf, publishDiscovery } from "./discovery";
 import type { E2eDeps } from "./e2e";
 import { processE2eDeps, runE2e } from "./e2e";
-import type { EnginePageDeps } from "./engine-page";
+import type { EnginePageDeps, EnginePageOptions, GameCli } from "./engine-page";
 import {
   gameFolderProblem,
   importGameCli,
@@ -425,6 +425,28 @@ function closeKeys(keys: KeysWatcher, ui: BrandConsole): void {
 }
 
 /**
+ * Writes the engine page again with the options and the cli of the first write: what the page
+ * sources watch calls when a `.dev.ts` or a scenario appears or goes (F307 b).
+ *
+ * @param rootPath - The absolute game root.
+ * @param options - The options of the first write.
+ * @param cli - The engine's cli that wrote the page.
+ * @returns The rewrite; it rejects with the error line when the engine refuses the page.
+ */
+function pageRewriter(
+  rootPath: string,
+  options: EnginePageOptions,
+  cli: GameCli
+): () => Promise<void> {
+  return async () => {
+    const again = await prepareEnginePage(rootPath, options, {
+      importCli: () => Promise.resolve(cli)
+    });
+    if (typeof again === "string") throw new Error(again);
+  };
+}
+
+/**
  * Serves the engine page of a moku-game folder (B5): the engine writes the page with the editor's
  * agent (`engine-page.ts`), this bin starts the engine's keys watch (D-54, D-55), then re-runs
  * itself under the page's bunfig and serves its HTML (D-51). The watch runs here, in the parent,
@@ -489,13 +511,7 @@ async function runEngine(args: RunArgs, deps: CliDeps): Promise<Started> {
 
   // A .dev.ts module or a scenario that appears or goes while the game runs writes the page again
   // with the same options (F307 b): main.ts imports them by name, and Bun reloads the page.
-  const cli = prepared.cli;
-  const rewrite = async (): Promise<void> => {
-    const again = await prepareEnginePage(rootPath, options, {
-      importCli: () => Promise.resolve(cli)
-    });
-    if (typeof again === "string") throw new Error(again);
-  };
+  const rewrite = pageRewriter(rootPath, options, prepared.cli);
   const sources = watchPageSources(rootPath, rewrite, {
     watch: deps.watchFolder ?? watchFolder,
     onError: message => ui.warn(message)

@@ -66,6 +66,16 @@ describe("watchPageSources", () => {
     expect(rewrite).toHaveBeenCalledTimes(1);
   });
 
+  it("rewrites the page when a scenario of tests/scenarios appears", async () => {
+    const fake = fakeWatch();
+    const rewrite = vi.fn(() => Promise.resolve());
+    watchPageSources("/g", rewrite, { watch: fake.watch, onError: vi.fn() });
+
+    fake.emit("tests/scenarios/rich.ts");
+    await vi.runAllTimersAsync();
+    expect(rewrite).toHaveBeenCalledTimes(1);
+  });
+
   it("ignores files that are not page sources", async () => {
     const fake = fakeWatch();
     const rewrite = vi.fn(() => Promise.resolve());

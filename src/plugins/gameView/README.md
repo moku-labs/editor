@@ -496,7 +496,7 @@ MCP `moku_select` reaches gameView as the editor-channel request `select` (`link
 
 ## Files
 
-`scene/` (watch, calibrate, rebuild, read, manifest), `stage/` (geometry, label, reload, fold), `capture/` (naming, shot, series, sheet, crop), `element/` (source, style-path, styles, select, selection, publish, select-request, jsx, code, spawn, text-styles, project, edits, edit-style), `reference/` (gesture, area, area-block, block, facts, card, pick), `side.ts`, `keys.ts`, `palette.ts`, `commands.ts`, `clipboard.ts`, `sound.ts`, `report.ts`, `view-state.ts`, and `ui/` (Preact components and `ui/styles/*.css`, one `@scope` per part, no `@layer` wrapper).
+`scene/` (watch, calibrate, rebuild, read, manifest), `stage/` (geometry, label, reload, fold), `capture/` (naming, shot, series, sheet, crop), `element/` (source, style-path, styles, select, selection, publish, select-request, jsx, code, spawn, text-styles, project, edits, edit-style), `reference/` (gesture, area, area-block, block, facts, card, pick), `side.ts`, `keys.ts`, `palette.ts`, `game-commands.ts`, `commands.ts`, `clipboard.ts`, `sound.ts`, `report.ts`, `view-state.ts`, and `ui/` (Preact components and `ui/styles/*.css`, one `@scope` per part, no `@layer` wrapper).
 
 ## Tests
 
