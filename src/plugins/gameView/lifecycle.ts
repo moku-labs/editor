@@ -1,9 +1,9 @@
 /**
  * @file gameView plugin — onInit (the capturesDir check, panel, palette, the game's own commands
- * that follow the manifest (F307 a), key bindings, Esc layers, device listener, the `select` handler of MCP `moku_select`; sync, no I/O), onStart (scene
- * watches when Game is already active and on every attach unless a phone is the source, the
- * sound flag applied to every game that connects) and
- * onStop (disposers, watches, timers, a running recording).
+ * that follow the manifest (F307 a), key bindings, Esc layers, device listener, the `select`
+ * handler of MCP `moku_select`; sync, no I/O), onStart (scene watches when Game is already active
+ * and on every attach unless a phone is the source, the sound flag applied to every game that
+ * connects) and onStop (disposers, watches, timers, a running recording).
  */
 import { linkPlugin } from "../link";
 import { panelsPlugin } from "../panels";

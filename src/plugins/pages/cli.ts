@@ -6,7 +6,9 @@
  * the branded console (MC1). A root whose `bunfig.toml` has `[serve.static]` is served from a
  * re-spawned bin with that cwd (`reexec.ts`). Without a game HTML file, a moku-game folder gets
  * its page from the engine (`engine-page.ts`, B5) and is served from a bin re-run under the page's
- * bunfig; this bin, the parent, runs the engine's keys watch until that child exits (D-55).
+ * bunfig; this bin, the parent, runs the engine's keys watch until that child exits (D-55), and
+ * the page sources watch that writes the page again when a `.dev.ts` or a scenario appears or
+ * goes (`dev-watch.ts`, F307 b).
  * `--packed` serves `dist/assets` and watches no keys, and refuses a game with no pack.
  * `mcp` runs the stdio MCP bridge (`mcp/`, stdout for protocol frames only); `mcp-config`
  * prints the Claude Code setup; `e2e` runs a Playwright config once per project and spec file,
