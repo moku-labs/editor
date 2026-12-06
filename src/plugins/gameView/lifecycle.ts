@@ -1,9 +1,9 @@
 /**
- * @file gameView plugin — onInit (the capturesDir check, panel, palette, key bindings, Esc layers,
- * device listener, the `select` handler of MCP `moku_select`; sync, no I/O), onStart (scene
- * watches when Game is already active and on every attach unless a phone is the source, the
- * sound flag applied to every game that connects) and
- * onStop (disposers, watches, timers, a running recording).
+ * @file gameView plugin — onInit (the capturesDir check, panel, palette, the game's own commands
+ * that follow the manifest (F307 a), key bindings, Esc layers, device listener, the `select`
+ * handler of MCP `moku_select`; sync, no I/O), onStart (scene watches when Game is already active
+ * and on every attach unless a phone is the source, the sound flag applied to every game that
+ * connects) and onStop (disposers, watches, timers, a running recording).
  */
 import { linkPlugin } from "../link";
 import { panelsPlugin } from "../panels";
@@ -75,24 +75,30 @@ function watchDevice(ctx: GameViewCtx): () => void {
 
 /**
  * onInit: checks `capturesDir`, registers the Game panel, adds the palette items (the game's own
- * commands follow the manifest, F307 a), binds the keys
- * and the Esc layers, listens to device changes and handles the editor-channel request `select`
- * the hub relays from MCP `moku_select` (U4). Every remover goes into `state.disposers`. Sync,
- * no I/O.
+ * commands follow the manifest, F307 a), binds the keys and the Esc layers, listens to device
+ * changes and handles the editor-channel request `select` the hub relays from MCP `moku_select`
+ * (U4). Every remover goes into `state.disposers`. Sync, no I/O.
  *
  * @param ctx - Domain context of gameView.
  * @throws {Error} When `capturesDir` is not `.moku/captures` or a folder under it.
  */
 export function initGameView(ctx: GameViewCtx): void {
+  // Refuse a capturesDir outside .moku/captures.
   checkCapturesDir(ctx.config.capturesDir);
   const { disposers } = ctx.state;
   const workspace = ctx.require(workspacePlugin);
+
+  // The Game panel and the palette, with the game's own commands.
   ctx.require(panelsPlugin).register(createGamePanel(ctx));
   disposers.push(workspace.palette.add(paletteItems(ctx)), watchGameCommands(ctx));
+
+  // Key bindings and the Esc layers.
   for (const binding of keyBindings(ctx)) disposers.push(workspace.keys.bind(binding));
   for (const { layer, close } of escapeClosers(ctx)) {
     disposers.push(workspace.keys.escape(layer, close));
   }
+
+  // Device changes and the MCP select request.
   disposers.push(
     watchDevice(ctx),
     ctx.require(linkPlugin).handle("select", answerSelect.bind(undefined, ctx))

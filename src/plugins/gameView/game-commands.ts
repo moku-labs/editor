@@ -26,6 +26,9 @@ const BLANKS: Readonly<Record<string, Json>> = {
   json: null // eslint-disable-line unicorn/no-null -- JSON null is the blank of a json field
 };
 
+/** The toast of an input that is not a JSON object. */
+const NOT_AN_OBJECT = "The input is not a JSON object.";
+
 /**
  * Asks the person for text, as `window.prompt` does: the text, or null when cancelled.
  */
@@ -81,6 +84,21 @@ function prefill(input: InputSchema): string {
 }
 
 /**
+ * Whether a parsed value is a JSON object: not null, not an array, not a primitive.
+ *
+ * @param value - What `JSON.parse` gave.
+ * @returns True for an object.
+ * @example
+ * ```ts
+ * isJsonObject({ amount: 50 }); // true
+ * isJsonObject([1]); // false
+ * ```
+ */
+function isJsonObject(value: unknown): value is { [key: string]: Json } {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
  * The input of a run: `{}` for a command without fields, else what the person types as a JSON
  * object; undefined when they cancel.
  *
@@ -102,12 +120,10 @@ function inputOf(command: CommandDescriptor, ask: Ask): Json | undefined {
   try {
     value = JSON.parse(text);
   } catch {
-    throw new Error("The input is not a JSON object.");
+    throw new Error(NOT_AN_OBJECT);
   }
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw new Error("The input is not a JSON object.");
-  }
-  return value as Json;
+  if (!isJsonObject(value)) throw new Error(NOT_AN_OBJECT);
+  return value;
 }
 
 /**
@@ -141,10 +157,6 @@ async function runGameCommand(
  * @param ctx - Domain context of gameView.
  * @param manifest - The game's manifest.
  * @returns One Commands item per game command, in manifest order.
- * @example
- * ```ts
- * gameCommandItems(ctx, manifest).map(item => item.id); // ["game:command:daily.nextDay"]
- * ```
  */
 export function gameCommandItems(ctx: GameViewCtx, manifest: Manifest): readonly PaletteItem[] {
   return manifest.commands
@@ -172,10 +184,6 @@ export function gameCommandItems(ctx: GameViewCtx, manifest: Manifest): readonly
  *
  * @param ctx - Domain context of gameView.
  * @returns Stops following and removes the items.
- * @example
- * ```ts
- * ctx.state.disposers.push(watchGameCommands(ctx));
- * ```
  */
 export function watchGameCommands(ctx: GameViewCtx): () => void {
   const workspace = ctx.require(workspacePlugin);
