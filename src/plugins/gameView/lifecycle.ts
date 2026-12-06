@@ -10,6 +10,7 @@ import { panelsPlugin } from "../panels";
 import { workspacePlugin } from "../workspace";
 import type { DeviceChoice } from "../workspace/types";
 import { answerSelect } from "./element/select-request";
+import { watchGameCommands } from "./game-commands";
 import { escapeClosers, keyBindings } from "./keys";
 import { paletteItems } from "./palette";
 import { recalibrate } from "./scene/calibrate";
@@ -73,7 +74,8 @@ function watchDevice(ctx: GameViewCtx): () => void {
 }
 
 /**
- * onInit: checks `capturesDir`, registers the Game panel, adds the palette items, binds the keys
+ * onInit: checks `capturesDir`, registers the Game panel, adds the palette items (the game's own
+ * commands follow the manifest, F307 a), binds the keys
  * and the Esc layers, listens to device changes and handles the editor-channel request `select`
  * the hub relays from MCP `moku_select` (U4). Every remover goes into `state.disposers`. Sync,
  * no I/O.
@@ -86,7 +88,7 @@ export function initGameView(ctx: GameViewCtx): void {
   const { disposers } = ctx.state;
   const workspace = ctx.require(workspacePlugin);
   ctx.require(panelsPlugin).register(createGamePanel(ctx));
-  disposers.push(workspace.palette.add(paletteItems(ctx)));
+  disposers.push(workspace.palette.add(paletteItems(ctx)), watchGameCommands(ctx));
   for (const binding of keyBindings(ctx)) disposers.push(workspace.keys.bind(binding));
   for (const { layer, close } of escapeClosers(ctx)) {
     disposers.push(workspace.keys.escape(layer, close));

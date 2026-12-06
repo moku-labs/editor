@@ -61,10 +61,44 @@ export function gameUrl(ctx: Pick<WorkspaceCtx, "require">): string {
 }
 
 /**
- * The `src` of the game frame: the game URL tagged with the frame id of this tools page
- * (`link.frameUrl`), so link and the reload know the frame's session from another tab's, and with
- * the chosen scenario (`?player=<name>`), so the first mount, the D-07 reload and the Hot reload
- * switch's reload all keep it. The one place the frame URL is made.
+ * The query parameters of the tools page the editor sets on the frame itself: the scenario
+ * (`player`, from the scenario picker) and the frame id (`__editorFrame`).
+ */
+const OWN_PARAMS: ReadonlySet<string> = new Set(["player", "__editorFrame"]);
+
+/**
+ * The game URL with the tools page's query parameters added (F307 d): `?voice=off&lang=ru` on the
+ * editor reaches the game. A parameter the game URL already has keeps its value, and the editor's
+ * own (`player`, `__editorFrame`) are never copied.
+ *
+ * @param url - The absolute game URL.
+ * @param page - The tools page URL; none outside a browser.
+ * @returns The URL with the parameters.
+ * @example
+ * ```ts
+ * withPageQuery("http://127.0.0.1:3000/", "http://127.0.0.1:3000/__editor?lang=ru");
+ * // "http://127.0.0.1:3000/?lang=ru"
+ * ```
+ */
+export function withPageQuery(url: string, page: string | undefined): string {
+  if (page === undefined) return url;
+  try {
+    const game = new URL(url);
+    for (const [key, value] of new URL(page).searchParams) {
+      if (!OWN_PARAMS.has(key) && !game.searchParams.has(key)) game.searchParams.append(key, value);
+    }
+    return game.href;
+  } catch {
+    return url;
+  }
+}
+
+/**
+ * The `src` of the game frame: the game URL with the tools page's query (`withPageQuery`), tagged
+ * with the frame id of this tools page (`link.frameUrl`), so link and the reload know the frame's
+ * session from another tab's, and with the chosen scenario (`?player=<name>`), so the first mount,
+ * the D-07 reload and the Hot reload switch's reload all keep it. The one place the frame URL is
+ * made.
  *
  * @param ctx - Domain context of workspace.
  * @returns The tagged URL.
@@ -72,9 +106,8 @@ export function gameUrl(ctx: Pick<WorkspaceCtx, "require">): string {
 export function taggedGameUrl(ctx: Pick<WorkspaceCtx, "require" | "state">): string {
   const link = ctx.require(linkPlugin);
   const player = ctx.state.scenario.chosen;
-  return player === undefined
-    ? link.frameUrl(gameUrl(ctx))
-    : link.frameUrl(gameUrl(ctx), { player });
+  const url = withPageQuery(gameUrl(ctx), globalThis.location?.href);
+  return player === undefined ? link.frameUrl(url) : link.frameUrl(url, { player });
 }
 
 /**

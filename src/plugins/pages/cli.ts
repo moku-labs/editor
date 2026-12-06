@@ -23,6 +23,7 @@ import { createBrandConsole } from "@moku-labs/common/cli";
 import type { KeysWatcher } from "@moku-labs/game/cli";
 import { createApp } from "../../server";
 import { parseBinArgs } from "./args";
+import { type FolderWatch, watchFolder, watchPageSources } from "./dev-watch";
 import { withDevice } from "./device";
 import { discoveryOf, publishDiscovery } from "./discovery";
 import type { E2eDeps } from "./e2e";
@@ -110,6 +111,11 @@ export type CliDeps = {
    * `importGameCli`; tests pass a stub.
    */
   readonly importCli?: EnginePageDeps["importCli"];
+  /**
+   * The recursive folder watch that sees a new `.dev.ts` or scenario while the engine page runs
+   * (F307 b); default `watchFolder` of `node:fs`; tests pass a fake.
+   */
+  readonly watchFolder?: FolderWatch;
   /** The `bun x` runs of `e2e`; default `processE2eDeps()`; tests pass a stub. */
   readonly e2e?: E2eDeps;
   /** What `perf` and its subcommands talk to; default `processPerfDeps()`; tests pass a stub. */
@@ -481,11 +487,26 @@ async function runEngine(args: RunArgs, deps: CliDeps): Promise<Started> {
     return { code: 1 };
   }
 
-  // Re-run the bin under the page's bunfig and answer the child's code. The watch stops with the
+  // A .dev.ts module or a scenario that appears or goes while the game runs writes the page again
+  // with the same options (F307 b): main.ts imports them by name, and Bun reloads the page.
+  const cli = prepared.cli;
+  const rewrite = async (): Promise<void> => {
+    const again = await prepareEnginePage(rootPath, options, {
+      importCli: () => Promise.resolve(cli)
+    });
+    if (typeof again === "string") throw new Error(again);
+  };
+  const sources = watchPageSources(rootPath, rewrite, {
+    watch: deps.watchFolder ?? watchFolder,
+    onError: message => ui.warn(message)
+  });
+
+  // Re-run the bin under the page's bunfig and answer the child's code. The watches stop with the
   // child, however it ends: its exit, a forwarded signal, or a throw of the spawn.
   try {
     return { code: await reexecEngine(prepared.page, args, reexec) };
   } finally {
+    sources.close();
     if (keys !== undefined) closeKeys(keys, ui);
   }
 }
