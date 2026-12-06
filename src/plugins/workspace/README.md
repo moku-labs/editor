@@ -366,6 +366,11 @@ Every float that can cover the frame uses the browser top layer (`<dialog>` or `
 The frame loads `link.frameUrl(url)`: the game URL with this tools page's frame id in the
 `__editorFrame` query parameter. `gameFrame().url` stays the untagged game URL.
 
+The tools page's own query reaches the game (F307 d): `/__editor?voice=off&lang=ru` loads the
+frame with `?voice=off&lang=ru` (`withPageQuery`). A parameter the game URL already has keeps its
+value, and the editor's own, `player` (the scenario picker owns it) and `__editorFrame`, are never
+copied.
+
 Before `mount` there is no iframe: `box()` is `undefined` and `reload()` resolves
 `{ restored: false, reason: "not_mounted" }`.
 

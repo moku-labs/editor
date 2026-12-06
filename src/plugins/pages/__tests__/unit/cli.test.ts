@@ -890,6 +890,30 @@ describe("startBin engine page (B5)", () => {
     expect(deps.importPage).not.toHaveBeenCalled();
   });
 
+  it("writes the page again, with the same options, when a .dev.ts appears while the game runs (F307 b)", async () => {
+    const { deps, spawn, preparePage } = engineDeps();
+    const exited = Promise.withResolvers<number>();
+    spawn.mockImplementation(() => ({ exited: exited.promise, kill: vi.fn() }));
+    let onChange: ((file: string | undefined) => void) | undefined;
+    const close = vi.fn();
+    const watchFolder = vi.fn<NonNullable<CliDeps["watchFolder"]>>((_folder, listener) => {
+      onChange = listener;
+      return { close };
+    });
+
+    const started = startBin(["--root", moku, "--preload", "p.ts"], { ...deps, watchFolder });
+    await vi.waitFor(() => expect(spawn).toHaveBeenCalledTimes(1));
+    expect(watchFolder).toHaveBeenCalledWith(moku, expect.any(Function));
+
+    onChange?.("features/pass/pass.dev.ts");
+    await vi.waitFor(() => expect(preparePage).toHaveBeenCalledTimes(2));
+    expect(preparePage.mock.calls[1]).toEqual(preparePage.mock.calls[0]);
+
+    exited.resolve(0);
+    await expect(started).resolves.toEqual({ code: 0 });
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
   describe("--packed (F128)", () => {
     it("starts no keys watch and re-runs the child with the flag", async () => {
       await mkdir(join(moku, "dist", "assets"), { recursive: true });
