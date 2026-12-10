@@ -155,22 +155,19 @@ describe("agent/page (D-49)", { timeout: TEST_TIMEOUT_MS }, () => {
     await vi.waitFor(() => expect(editor.bridge.status().kind).toBe("lost"));
   });
 
-  it("a debug build records from launch: a log runs with no Record press", async () => {
-    // Bug (F258): a debug build's recorder waited for a Record press, so a launch crash left no log.
+  it("a debug build starts the recorder with no log running until someone records", async () => {
+    // Bug (F-REC-OFF): a debug build wrote a log from launch (autoStart "device"); it must record
+    // only when the Record tab, the tools page or an agent starts it.
     vi.useFakeTimers();
     vi.stubGlobal("__MOKU_GAME_DEV__", false);
     vi.stubGlobal("__MOKU_GAME_AGENT__", true);
     const agent = await loadAgent();
     await agent({ app: game.app, name: "tiny", modules: [] });
 
-    // The log starts at once when the engine's header is in, else at the latest on the tenth
-    // recorder tick (a native shell holds the header back); this fixture's monitor sends none.
+    // An auto-started log would start at the latest on the tenth recorder tick (a native shell
+    // holds the engine's header back); past that, still no log.
     await vi.advanceTimersByTimeAsync(11_000);
-    expect(editorOnPage().recorder.status()).toMatchObject({
-      state: "recording",
-      monitor: true,
-      startedBy: { by: "auto" }
-    });
+    expect(editorOnPage().recorder.status()).toMatchObject({ state: "idle", monitor: true });
   });
 
   it("the dev page does not record until someone asks", async () => {

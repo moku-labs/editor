@@ -43,9 +43,9 @@ function isDevModule(value: object): value is Registry.DevModule {
  * capture on the running game and sets `globalThis.editor`. The engine calls it after the game app
  * started, on the dev page (`moku-game dev`) and on a debug build (`moku-game build --debug`,
  * `native build --debug`). A page with neither `__MOKU_GAME_DEV__` nor `__MOKU_GAME_AGENT__` true
- * starts nothing, and a release build, which defines both `false`, drops the body. A debug build
- * records from launch (`recorder.autoStart: "device"`); the dev page records only when asked. No
- * side effect on import.
+ * starts nothing, and a release build, which defines both `false`, drops the body. Neither the dev
+ * page nor a debug build records by itself: a log starts only when the overlay's Record tab, the
+ * tools page or an agent starts it. No side effect on import.
  *
  * @param page - What the engine hands every agent.
  * @param page.app - The running game app.
@@ -71,12 +71,10 @@ const editorAgent: PageAgent<Registry.GameLike> = async ({ app, name, modules })
     await previous?.stop?.();
     const editor = createApp({
       plugins: [bridgePlugin, capturePlugin],
+      // No recorder config: its autoStart default (false) holds on the dev page and on a debug build
+      // alike, so nothing records until the Record tab, the tools page or an agent starts it.
       pluginConfigs: {
-        registry: { game: app, name, modules: modules.filter(module => isDevModule(module)) },
-        // A debug build records from launch, so a crash before anyone presses Record still leaves a
-        // log; it ships once the phone pairs. "device" keeps the dev page idle (profile "dev"), and a
-        // release build never gets here. keepMb stays at its 64 MB default.
-        recorder: { autoStart: "device" }
+        registry: { game: app, name, modules: modules.filter(module => isDevModule(module)) }
       }
     });
     Reflect.set(globalThis, "editor", editor);
