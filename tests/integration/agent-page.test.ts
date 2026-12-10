@@ -156,8 +156,8 @@ describe("agent/page (D-49)", { timeout: TEST_TIMEOUT_MS }, () => {
   });
 
   it("a debug build starts the recorder with no log running until someone records", async () => {
-    // Bug (F-REC-OFF): a debug build wrote a log from launch (autoStart "device"); since
-    // 2026-12-10 it records only when the Record tab, the tools page or an agent starts it.
+    // Bug (F-REC-OFF): a debug build wrote a log from launch (autoStart "device"); it must record
+    // only when the Record tab, the tools page or an agent starts it.
     vi.useFakeTimers();
     vi.stubGlobal("__MOKU_GAME_DEV__", false);
     vi.stubGlobal("__MOKU_GAME_AGENT__", true);
