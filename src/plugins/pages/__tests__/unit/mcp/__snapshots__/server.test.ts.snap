@@ -303,7 +303,7 @@ exports[`tools/list > lists the generic moku tools with closed object schemas 1`
           },
           "rect": {
             "additionalProperties": false,
-            "description": "An area of the game page in CSS px, the way the element picker drag draws it: { x, y, w, h }. A whole answer of game.locate { target } fits.",
+            "description": "An area of the game page in CSS px, the way the element picker drag draws it: { x, y, w, h }. An answer of game.locate { target } fits when it starts on the page (x and y not negative).",
             "properties": {
               "draw": {
                 "description": "The draw order in a game.locate answer. Ignored.",
