@@ -202,6 +202,16 @@ describe("moku_select", () => {
     expect(result.content).toHaveLength(1);
   });
 
+  it("takes a whole game.locate { target } answer as the rect and does not pass its draw on", async () => {
+    const current = await ready();
+    current.hub.handle("editor.select", () => ELEMENT);
+    const rect = { x: 0, y: 30, w: 200, h: 60 };
+    const args = { rect: { ...rect, draw: 1.5 } };
+    expect(checkArguments(selectTool.inputSchema, args)).toEqual(args);
+    await current.run(selectTool, args);
+    expect(current.hub.requests[0]?.params).toEqual({ rect, card: true });
+  });
+
   it("answers an area with no element as a valid selection, with the area's picture", async () => {
     const current = await ready();
     current.hub.handle("editor.select", () => EMPTY_AREA);
@@ -278,7 +288,13 @@ describe("moku_select", () => {
         rect: {
           type: "object",
           description: expect.any(String),
-          properties: { x: side(0), y: side(0), w: side(1), h: side(1) },
+          properties: {
+            x: side(0),
+            y: side(0),
+            w: side(1),
+            h: side(1),
+            draw: { type: "number", description: expect.any(String) }
+          },
           required: ["x", "y", "w", "h"],
           additionalProperties: false
         },

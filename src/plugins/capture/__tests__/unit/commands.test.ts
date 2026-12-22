@@ -305,6 +305,22 @@ describe("editor.capture crop", () => {
     expect(ran.value).toMatchObject({ image: smallJpeg(116, 66) });
   });
 
+  it("crops to a whole game.locate { target } answer: its draw changes nothing", async () => {
+    vi.stubGlobal("innerWidth", 540);
+    vi.stubGlobal("innerHeight", 960);
+    const { registry, deps } = setup();
+
+    const ran = await run(registry, "editor.capture", { rect: { ...LOCATED, draw: 1.5 } });
+
+    expect(deps.decode.pictures[0]?.encode).toHaveBeenCalledWith({
+      crop: { x: 4, y: 24, width: 232, height: 132 },
+      size: { width: 232, height: 132 },
+      format: "jpeg",
+      quality: 0.8
+    });
+    expect(ran.value).toMatchObject({ image: smallJpeg(232, 132) });
+  });
+
   it("crops a png when asked", async () => {
     const { registry } = setup();
 

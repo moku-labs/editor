@@ -9,9 +9,10 @@ import type { CaptureRegistry, CropRequest } from "./types";
 import { RECT_SOURCE_IDS, SHOT_ID } from "./types";
 
 /**
- * The four fields of a rect; any other field makes the value no rect.
+ * The fields a rect may carry: its four numbers, and the `draw` of a `game.locate { target }`
+ * answer (engine 0.15.260), which is ignored. Any other field makes the value no rect.
  */
-const RECT_FIELDS: ReadonlySet<string> = new Set(["x", "y", "w", "h"]);
+const RECT_FIELDS: ReadonlySet<string> = new Set(["x", "y", "w", "h", "draw"]);
 
 /**
  * Builds the -32602 refusal of the `rect` or `key` of editor.capture.
@@ -35,7 +36,8 @@ function refused(field: CropRequest["field"], problem: string, hint: string): Er
 }
 
 /**
- * Reads `{ x, y, w, h }` of finite numbers and nothing else from a wire value.
+ * Reads `{ x, y, w, h }` of finite numbers from a wire value. `draw` is dropped; any other field
+ * makes the value no rect.
  *
  * @param value - The wire value.
  * @returns The rect, or undefined for any other shape.
@@ -60,7 +62,8 @@ function rectOf(value: Json): SelectionRect | undefined {
 }
 
 /**
- * Checks the `rect` input of editor.capture: `{ x, y, w, h }` in page CSS px, w and h above 0.
+ * Checks the `rect` input of editor.capture: `{ x, y, w, h }` in page CSS px, w and h above 0. A
+ * whole `game.locate { target }` answer fits: its `draw` is ignored.
  *
  * @param value - The schema-checked `rect` (any JSON).
  * @returns The rect.

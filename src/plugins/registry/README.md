@@ -313,7 +313,7 @@ import { createApp } from "@moku-labs/editor/agent";
 const editor = createApp({
   pluginConfigs: { registry: { game: app, modules: [mergeDev], name: "merge-game 0.0.0" } }
 });
-editor.registry.manifest().sources.length; // 21 door sources + the module's sources
+editor.registry.manifest().sources.length; // 23 door sources + the module's sources
 ```
 
 From another agent plugin:

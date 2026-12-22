@@ -248,7 +248,7 @@ export function flagArgument(args: JsonObject, name: string, fallback: boolean):
 }
 
 /**
- * A checked rect argument (`{ x, y, w, h }`), or undefined when absent.
+ * A checked rect argument (`{ x, y, w, h }`, without a `draw`), or undefined when absent.
  *
  * @param args - The checked arguments.
  * @param name - The argument.
@@ -269,17 +269,19 @@ export function rectArgument(args: JsonObject, name: string): SelectionRect | un
 }
 
 /**
- * An area of the game page in CSS px (the iframe viewport): `{ x, y, w, h }`.
+ * An area of the game page in CSS px (the iframe viewport): `{ x, y, w, h }`. The `draw` of a
+ * whole `game.locate { target }` answer (engine 0.15.260) is taken and ignored.
  */
 export const RECT_PROPERTY: PropertySchema = {
   type: "object",
   description:
-    "An area of the game page in CSS px, the way the element picker drag draws it: { x, y, w, h }.",
+    "An area of the game page in CSS px, the way the element picker drag draws it: { x, y, w, h }. A whole answer of game.locate { target } fits.",
   properties: {
     x: { type: "number", minimum: 0, description: "Left edge, CSS px." },
     y: { type: "number", minimum: 0, description: "Top edge, CSS px." },
     w: { type: "number", minimum: 1, description: "Width, CSS px." },
-    h: { type: "number", minimum: 1, description: "Height, CSS px." }
+    h: { type: "number", minimum: 1, description: "Height, CSS px." },
+    draw: { type: "number", description: "The draw order in a game.locate answer. Ignored." }
   },
   required: ["x", "y", "w", "h"],
   additionalProperties: false
