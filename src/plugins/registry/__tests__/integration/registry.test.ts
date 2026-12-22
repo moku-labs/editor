@@ -50,13 +50,13 @@ afterEach(async () => {
 });
 
 describe("registry integration", () => {
-  it("lists the bare game's 23 sources and 23 commands without modules", async () => {
+  it("lists the bare game's 23 sources and 24 commands without modules", async () => {
     const app = framework.createApp({ pluginConfigs: { registry: { game: game.app } } });
     await app.start();
 
     const manifest = app.registry.manifest();
     expect(manifest.sources).toHaveLength(23);
-    expect(manifest.commands).toHaveLength(23);
+    expect(manifest.commands).toHaveLength(24);
     expect(manifest.game).toBe("game");
 
     await app.stop();

@@ -64,11 +64,13 @@ describe("catalogue spike: source values", () => {
   });
 
   it("game.locate (undefined at top level) becomes a rect or null", () => {
+    // `draw` comes with `{ target }` only (game 0.15.260): where the view is drawn among the ui roots.
     expectTypeOf<SourceValue<"game.locate">>().toEqualTypeOf<{
       x: number;
       y: number;
       w: number;
       h: number;
+      draw?: number;
     } | null>();
     const rect: SourceValue<"game.locate"> = null;
     expect(rect).toBeNull();
