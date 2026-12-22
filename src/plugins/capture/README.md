@@ -82,7 +82,7 @@ shot.value; // { image: "data:image/jpeg;base64,/9j/…", frame: 1841, device: {
 
 The page works in this order (`picture.ts`, `renderPicture`):
 
-1. **Crop.** `rect` is `{ x, y, w, h }` in game page CSS px, `w` and `h` above 0, no other field. `key` is the key of a ui element: capture reads `game.locate { key }` when the registry has it (game 0.4), else `game.rect { key }` (game 0.1). `rect` wins over `key`. The rect is scaled to picture pixels by `picture.width / device.w` (scale 1 when `device.w` is 0), padded by `8 × scale` on every side, widened to whole pixels and clamped to the picture.
+1. **Crop.** `rect` is `{ x, y, w, h }` in game page CSS px, `w` and `h` above 0. A whole answer of `game.locate { target }` fits: its `draw` (engine 0.15.260) is ignored. Any other field is refused. `key` is the key of a ui element: capture reads `game.locate { key }` when the registry has it (game 0.4), else `game.rect { key }` (game 0.1). `rect` wins over `key`. The rect is scaled to picture pixels by `picture.width / device.w` (scale 1 when `device.w` is 0), padded by `8 × scale` on every side, widened to whole pixels and clamped to the picture.
 2. **`maxWidth`.** A whole number from 64 to 4096. A picture, or a crop, wider than `maxWidth` is shrunk to it, aspect kept, height rounded (at least 1 px).
 3. **Format.** `format` is `"jpeg"` (default) or `"png"`. `quality` is a number above 0 and at most 1, default 0.8. PNG ignores it.
 
@@ -152,7 +152,7 @@ Every message starts with `[moku-editor] `.
 
 | Code | `data.reason` | When |
 |---|---|---|
-| -32602 | `invalid_input` | Unknown input field. `maxWidth` not a whole number from 64 to 4096. `format` not `"jpeg"` or `"png"`. `quality` not above 0 and at most 1. `rect` not `{ x, y, w, h }` with `w`, `h` above 0, or outside the picture. `key` with no element, or a game with neither `game.locate` nor `game.rect`. `durationMs` not a positive finite number or above `maxDurationMs`. `intervalMs` not finite or below `minIntervalMs`. `frames` not a whole number from 2 to 12. `everyMs` not a number from 1 to 5000. `data.field` names the field. |
+| -32602 | `invalid_input` | Unknown input field. `maxWidth` not a whole number from 64 to 4096. `format` not `"jpeg"` or `"png"`. `quality` not above 0 and at most 1. `rect` not `{ x, y, w, h }` with `w`, `h` above 0 (a `draw` is ignored, any other field is refused), or outside the picture. `key` with no element, or a game with neither `game.locate` nor `game.rect`. `durationMs` not a positive finite number or above `maxDurationMs`. `intervalMs` not finite or below `minIntervalMs`. `frames` not a whole number from 2 to 12. `everyMs` not a number from 1 to 5000. `data.field` names the field. |
 | -32601 | `unknown_id` | `game.capture` is not in the registry. |
 | -32000 | `command_failed` | `game.capture` gave no picture (`data.id` is `editor.capture` or `editor.sheet`). A series took no picture. A series is already recording. |
 | -32000 | (from the dispatcher) | The door itself threw, or the rect source threw while locating `key`. Its error passes through capture unchanged. |
